@@ -17,7 +17,7 @@ import com.sailens.shell.design.theme.SailensDimens
  * changed, a promise narrowed. Everyone who confirmed an earlier version is then shown the notice
  * again before their next start. A rewording that changes nothing a person relies on keeps it.
  */
-internal const val SAFETY_NOTICE_VERSION: Int = 1
+internal const val SAFETY_NOTICE_VERSION: Int = 2
 
 /**
  * The notice, paragraph by paragraph, in reading order. The notice before the first start and the
@@ -28,6 +28,7 @@ internal val SAFETY_NOTICE_PARAGRAPHS: List<Int> = listOf(
     R.string.safety_notice_no_prompt,
     R.string.safety_notice_walking,
     R.string.safety_notice_background,
+    R.string.safety_notice_interruption_vibration,
     R.string.safety_notice_privacy,
 )
 

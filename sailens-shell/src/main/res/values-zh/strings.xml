@@ -69,6 +69,7 @@
     <string name="safety_notice_no_prompt">没有提示不等于前方能走。Sailens 看不到楼梯、路缘和落差，不能指引过马路，也看不到摄像头视野以外的东西。玻璃门、水面和雕塑这类不常见的物体可能漏检，请不要依赖它排除这些危险。</string>
     <string name="safety_notice_walking">只在步行时使用，不支持跑步或其他移动方式。请把手机竖着拿在胸前，后置摄像头朝向前进方向。</string>
     <string name="safety_notice_background">熄屏或切到后台时，摄像头会停止，什么都没有在检测。</string>
+    <string name="safety_notice_interruption_vibration">手机静音或开启免打扰时，辅助中断可能没有震动。</string>
     <string name="safety_notice_privacy">画面只在这台手机上处理，不会上传。</string>
     <string name="safety_notice_title">开始之前请读一下</string>
     <string name="safety_notice_footer">设置里的“安全须知”随时可以再看。</string>
@@ -84,7 +85,7 @@
     <string name="settings_feedback_haptics_supporting">开启后用震动传达障碍物方位和路况提示。关闭语音后，震动就是唯一的提示通道。</string>
     <!-- "看不清"的震动。兜底、语音失效、辅助中断都不看它，文案里明说，不是隐藏例外。 -->
     <string name="label_feedback_fault_haptics">故障告警震动</string>
-    <string name="settings_feedback_fault_haptics_supporting">镜头被遮挡、光线不足或识别不到地面时震动（长-短-长）。语音告警没能及时说出来时，无论这里怎么设置都会震动；语音失效和辅助中断的震动始终开启。</string>
+    <string name="settings_feedback_fault_haptics_supporting">镜头被遮挡、光线不足或识别不到地面时震动（长-短-长）。无论这里怎么设置，语音告警未能及时说出、语音失效或辅助中断时，应用都会请求震动。</string>
     <string name="settings_feedback_fault_haptics_locked">语音提醒已关闭，镜头被遮挡、光线不足或识别不到地面时只能靠震动告诉你，所以不能关。</string>
 
     <!-- 震动词汇表 -->

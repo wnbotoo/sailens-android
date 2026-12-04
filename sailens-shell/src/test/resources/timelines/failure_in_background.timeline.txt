@@ -8,7 +8,7 @@
 500 state interrupted(lifecycle) since=500 phase=awaiting_first_result interrupted=true stall=none judgement=none faults=[] channel=speech cause=lifecycle_stop hold=lifecycle(since=500,stopping,fresh=0,span=0)
 500 ui mark_interrupted
 500 motor alarm interrupted -> played
-500 alert system interrupted interrupted priority=max channel=haptics result=played
+500 alert system interrupted interrupted priority=max channel=haptics result=requested
 500 speech notice s1 "notice_guidance_interrupted" scale=max exp=15500 -> accepted
 500 alert system interrupted notice_guidance_interrupted priority=max channel=speech result=requested
 2180 speech done s1

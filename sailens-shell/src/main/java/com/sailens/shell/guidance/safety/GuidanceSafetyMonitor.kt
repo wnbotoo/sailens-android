@@ -179,15 +179,14 @@ internal class GuidanceSafetyMonitor(
     }
 
     /**
-     * The app went to the background. Only a running session is interrupted, and only then is it told: before the
-     * flow's start, after a failure or a stop, there is nothing the user would lose.
+     * The app went to the background. A running session is interrupted once per departure from the foreground.
      */
     override fun onLifecycleStop(nowMs: Long): SystemAlert? {
-        val running = phase.isRunning
+        val beganInterruption = phase.isRunning && !interrupted
         update(nowMs, SafetyInput.LIFECYCLE_STOP) {
-            if (running) interrupted = true
+            if (beganInterruption) interrupted = true
         }
-        return if (running) SystemAlert.INTERRUPTED else null
+        return if (beganInterruption) SystemAlert.INTERRUPTED else null
     }
 
     /**

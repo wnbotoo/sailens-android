@@ -96,8 +96,8 @@ field.
   its voice and at its rate, and Guidance's own speech is not started. For a covered lens, low light and unrecognised
   ground, handing the alert to the screen reader counts as telling you: the app cannot know whether you heard it, so
   the vibration that otherwise follows such an alert not heard in time does not come, and with fault vibration off it
-  has no vibration at all. Stalled, failed and interrupted Guidance still give the interruption vibration first,
-  whatever the vibration setting. With speech off, the screen
+  has no vibration at all. Stalled, failed and interrupted Guidance request the vibration before handing the
+  sentence to the screen reader, regardless of the app's vibration settings. With speech off, the screen
   reader is not used for prompts: they are given by vibration only, or, with navigation vibration off too, only on
   the screen. **Not verified** in the field: the recordings were made with the screen reader off.
 - **No prompt here means:** if the audio goes somewhere you cannot hear, prompts are lost and nothing says so.
@@ -119,9 +119,10 @@ field.
 
 - While Guidance runs, the screen is kept on.
 - If the screen is turned off, or the app goes to the background (the Home button, a call, another app), **the camera
-  stops and Guidance detects nothing.** The session is not ended: you feel the interruption vibration (three extra
-  long) whatever the vibration setting, and, with speech on, hear "Guidance interrupted". When the app is back in
-  front, Guidance resumes by itself and allows 20 s for the first result before it reports anything. Tried on SM8850.
+  stops and Guidance detects nothing.** Sailens requests the interruption vibration (three extra-long pulses)
+  regardless of the app's vibration settings. With speech on, it also tries to say "Guidance interrupted".
+  Silent mode, Do Not Disturb, and battery saver on some devices may block the vibration. When the app returns to
+  the foreground, the session resumes and allows 20 s for the first result before reporting a stall.
 - **From the moment Guidance learns that the app went to the background** (Android tells it a moment after you switch
   away), no prompt is given, not even about a picture still being analysed then. Back in front, prompts return once
   the camera sends pictures again and about half a second of new pictures has been judged.
@@ -152,7 +153,7 @@ automated tests of the code that gives it.
 | Ground not recognised for 1.5 s | "Can't see the ground, can't tell if the way ahead is clear", again every 60 s. Once ground has been recognised for 1 s, Guidance tries to say "Ground recognized again, path alerts are back" | The "can't see" vibration when it starts, if fault vibration is on; with speech off, every 60 s | "Path blocked" and other path prompts pause; obstacles are still announced. If not heard within 10 s, the vibration comes anyway | On a phone |
 | No result for 2.5 s while running, or none 20 s after starting | "Guidance is not responding. Stop and check before moving on.", again every 10 s | The interruption vibration (three extra long), whatever the vibration setting | No new prompts about the scene until results come again and about half a second of new pictures has been judged; a picture taken before the stall does not bring them back | In tests |
 | Analysis failed: 30 frames in a row, or the models could not load | "Guidance stopped: analysis failed. Do not rely on it until restarted." | The interruption vibration, whatever the vibration setting | All other output stops first; the session ends and shows an error. If frames fail slowly, "not responding" can come first | In tests |
-| App in the background or screen off | "Guidance interrupted" | The interruption vibration, whatever the vibration setting | See [Screen off and background](#screen-off-and-background) | On a phone |
+| App in the background or screen off | Sailens tries to say "Guidance interrupted" | Three extra-long vibrations if the phone allows them | See [Screen off and background](#screen-off-and-background) | Vibration tested on SM8850 with a bench app |
 | The phone's own speech engine stops working, while you rely on it | Nothing: it cannot speak | One "no speech" vibration (short, short, extra long) per outage, whatever the vibration setting | Prompts are given by vibration if navigation vibration is on; if it is off, they are not given at all. "Can't see" alerts fall back to their vibration | In tests |
 | The phone has no vibration motor | — | Nothing: no vibration is felt, and nothing says so | — | Not checked |
 | Earphones disconnected, or speech goes somewhere you cannot hear | — | — | Nothing notices it | Not checked |
@@ -173,8 +174,8 @@ automated tests of the code that gives it.
 - **With a screen reader on and speech on**, every sentence above goes to the screen reader instead. For the first
   three rows (covered lens, too dark, ground not recognised), handing it over counts as telling you, so the "comes
   anyway" vibration does not follow, and with fault vibration off there is no vibration at all. Not responding,
-  analysis failed and background still give the interruption vibration before the sentence, whatever the vibration
-  setting.
+  analysis failed and background still request the vibration before the sentence, regardless of the app's
+  vibration settings.
 
 ## Known limits
 

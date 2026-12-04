@@ -95,6 +95,10 @@ class GuidanceSystemAlertsTest {
             call("alarm ${haptic.name}")
             vibrates
         },
+        requestInterruptionRhythm = {
+            call("request background interruption rhythm")
+            vibrates
+        },
         speakSystemNotice = { text, priority -> call("speak '$text' at $priority") },
         announceToScreenReader = { call("screen reader '$it'") },
         noticeText = { notice ->
@@ -400,8 +404,8 @@ class GuidanceSystemAlertsTest {
                 "log warning $SCREEN: Guidance interrupted while running", // 1a99f6e:497
                 "mark interrupted", // 1a99f6e:498
                 "preempt description: guidance interrupted", // 1a99f6e:501
-                "alarm INTERRUPTED", // 1a99f6e:504
-                "guidance_alert interrupted haptics played interrupted max", // 9f2deb3:554-555
+                "request background interruption rhythm",
+                "guidance_alert interrupted haptics requested interrupted max",
                 "speak 'interrupted words' at $MAX", // 1a99f6e:512
                 "guidance_alert interrupted speech requested notice_guidance_interrupted max", // 9f2deb3:564-565
             ),
@@ -425,8 +429,8 @@ class GuidanceSystemAlertsTest {
                 "log warning $SCREEN: Guidance interrupted while running", // 1a99f6e:497
                 "mark interrupted", // 1a99f6e:498
                 "preempt description: guidance interrupted", // 1a99f6e:501
-                "alarm INTERRUPTED", // 1a99f6e:504
-                "guidance_alert interrupted haptics played interrupted max", // 9f2deb3:555
+                "request background interruption rhythm",
+                "guidance_alert interrupted haptics requested interrupted max",
                 "screen reader 'interrupted words'", // 1a99f6e:508-509
                 "guidance_alert interrupted screen_reader published notice_guidance_interrupted max", // 9f2deb3:561
             ),
@@ -435,7 +439,7 @@ class GuidanceSystemAlertsTest {
     }
 
     @Test
-    fun `with speech off the interruption is felt and not said`() {
+    fun `with speech off the interruption rhythm is requested on its own`() {
         speechEnabled = false
         val alerts = alerts().guiding()
 
@@ -449,8 +453,8 @@ class GuidanceSystemAlertsTest {
                 "log warning $SCREEN: Guidance interrupted while running", // 1a99f6e:497
                 "mark interrupted", // 1a99f6e:498
                 "preempt description: guidance interrupted", // 1a99f6e:501
-                "alarm INTERRUPTED", // 1a99f6e:504
-                "guidance_alert interrupted haptics played interrupted max", // 9f2deb3:555
+                "request background interruption rhythm",
+                "guidance_alert interrupted haptics requested interrupted max",
                 // 1a99f6e:507: speech off, nothing said.
             ),
             recorded(),
@@ -472,13 +476,24 @@ class GuidanceSystemAlertsTest {
                 "log warning $SCREEN: Guidance interrupted while running", // 1a99f6e:497
                 "mark interrupted", // 1a99f6e:498
                 "preempt description: guidance interrupted", // 1a99f6e:501
-                "alarm INTERRUPTED", // 1a99f6e:504
+                "request background interruption rhythm",
                 "guidance_alert interrupted haptics refused interrupted max", // 9f2deb3:554-555, nothing took it
                 "speak 'interrupted words' at $MAX", // 1a99f6e:512
                 "guidance_alert interrupted speech requested notice_guidance_interrupted max", // 9f2deb3:565
             ),
             recorded(),
         )
+    }
+
+    @Test
+    fun `a repeated background callback does not request a second rhythm`() {
+        val alerts = alerts().guiding()
+        alerts.onLifecycleStop("interrupted words")
+        alerts.onLifecycleStop("interrupted words")
+        alerts.onLifecycleStart()
+        alerts.onLifecycleStop("interrupted words")
+
+        assertEquals(2, recorded().count { it == "request background interruption rhythm" })
     }
 
     // STALLED: 1a99f6e:467-480 and :452-465; 9f2deb3:510-528.

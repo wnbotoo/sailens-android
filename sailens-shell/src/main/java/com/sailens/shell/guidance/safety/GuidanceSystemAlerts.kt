@@ -42,6 +42,7 @@ import com.sailens.shell.guidance.screen.GuidanceStallDetector
  *   before an alarm claims it.
  * @param playAlarm claims the motor unconditionally for the rhythm, whatever the vibration setting; true when the
  *   vibrator was asked to play it.
+ * @param requestInterruptionRhythm requests the interruption vibration using a usage allowed in the background.
  * @param speakSystemNotice own speech, for a sentence about Guidance itself, at that priority (on
  *   [com.sailens.guidance.processor.decision.SpeechScale] or above it).
  * @param announceToScreenReader the shell's one route to the screen reader.
@@ -70,6 +71,7 @@ internal class GuidanceSystemAlerts(
     private val preemptDescription: (reason: String) -> Unit,
     private val holdOrdinaryPrompts: () -> Unit,
     private val playAlarm: (GuidanceHaptic) -> Boolean,
+    private val requestInterruptionRhythm: () -> Boolean,
     private val speakSystemNotice: (text: String, priority: Int) -> Unit,
     private val announceToScreenReader: (String) -> Unit,
     private val noticeText: (GuidanceNotice) -> String,
@@ -239,9 +241,8 @@ internal class GuidanceSystemAlerts(
         // 中断告知是这条链路上最该听见的一句，不能被半句场景描述盖住或接在后面。
         preemptDescription("guidance interrupted")
 
-        // 震动先行：它不依赖 TTS 引擎，是最后一道能穿透的通知手段。
-        val vibrated = playAlarm(GuidanceHaptic.INTERRUPTED)
-        observation.rhythmGiven(SystemAlert.INTERRUPTED, GuidanceHaptic.INTERRUPTED, vibrated)
+        // Ask for the background vibration before the optional spoken notice.
+        observation.interruptionRhythmRequested(requestInterruptionRhythm())
 
         val settings = outputSettings()
         if (!settings.speechEnabled) return

@@ -112,6 +112,7 @@ class SafetyNoticeDialogTest {
         show(fontScale = 2f)
 
         compose.onNodeWithText(context.getString(R.string.safety_notice_confirm)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.safety_notice_interruption_vibration)).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.safety_notice_footer)).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.safety_notice_confirm)).assertIsDisplayed()
     }

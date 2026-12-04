@@ -9,13 +9,14 @@ import java.io.File
 class SafetyNoticeStringsTest {
 
     @Test
-    fun `the notice is five paragraphs, in reading order`() {
+    fun `the notice includes the interruption vibration warning in reading order`() {
         assertEquals(
             listOf(
                 R.string.safety_notice_assistive_only,
                 R.string.safety_notice_no_prompt,
                 R.string.safety_notice_walking,
                 R.string.safety_notice_background,
+                R.string.safety_notice_interruption_vibration,
                 R.string.safety_notice_privacy,
             ),
             SAFETY_NOTICE_PARAGRAPHS,
@@ -52,6 +53,7 @@ class SafetyNoticeStringsTest {
             "safety_notice_no_prompt",
             "safety_notice_walking",
             "safety_notice_background",
+            "safety_notice_interruption_vibration",
             "safety_notice_privacy",
             "safety_notice_footer",
             "safety_notice_confirm",

@@ -130,6 +130,11 @@ class GuidanceSystemAlertsInputTest {
             calls += "alarm ${haptic.name}"
             true
         },
+        requestInterruptionRhythm = {
+            alarms += GuidanceHaptic.INTERRUPTED
+            calls += "alarm INTERRUPTED"
+            true
+        },
         speakSystemNotice = { text, _ ->
             calls += "speak $text"
             onSpeak()

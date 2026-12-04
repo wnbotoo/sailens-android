@@ -82,7 +82,7 @@ class SessionTimelineTest {
         assertEquals("8000 interrupted(lifecycle) lifecycle_stop", interrupted.describe())
         assertEquals(
             "marked, then felt whatever the switch, then said at the highest priority",
-            listOf("ui mark_interrupted", "motor alarm interrupted", "alert interrupted haptics played", "speech notice notice_guidance_interrupted max", "alert interrupted speech requested"),
+            listOf("ui mark_interrupted", "motor alarm interrupted", "alert interrupted haptics requested", "speech notice notice_guidance_interrupted max", "alert interrupted speech requested"),
             run.deviceAndAlertsAt(8_000),
         )
         val inBackground = run.states().filter { it.at in 8_001..12_999 }
