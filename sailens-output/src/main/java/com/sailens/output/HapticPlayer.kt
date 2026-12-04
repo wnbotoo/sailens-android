@@ -30,10 +30,11 @@ public class HapticPlayer(context: Context) {
     public fun play(timings: LongArray, amplitude: Int): Boolean = play(timings, amplitude, Usage.ACCESSIBILITY)
 
     /**
-     * Submits a notification vibration, including when the app is in the background.
-     * The result reports submission to Android. Ringer and interruption settings still apply.
+     * Requests the vibration for a background alert. The result reports submission to Android.
+     * System vibration settings can suppress it.
      */
-    public fun playNotification(timings: LongArray, amplitude: Int): Boolean = play(timings, amplitude, Usage.NOTIFICATION)
+    public fun playBackgroundAlert(timings: LongArray, amplitude: Int): Boolean =
+        play(timings, amplitude, Usage.BACKGROUND_ALERT)
 
     private fun play(timings: LongArray, amplitude: Int, usage: Usage): Boolean {
         val device = vibrator ?: return false
@@ -62,25 +63,24 @@ public class HapticPlayer(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val vibrationUsage = when (usage) {
                 Usage.ACCESSIBILITY -> VibrationAttributes.USAGE_ACCESSIBILITY
-                Usage.NOTIFICATION -> VibrationAttributes.USAGE_NOTIFICATION
+                Usage.BACKGROUND_ALERT -> VibrationAttributes.USAGE_NOTIFICATION
             }
             device.vibrate(effect, VibrationAttributes.createForUsage(vibrationUsage))
         } else {
+            // Android 12 maps accessibility audio to a communication request, which is eligible
+            // to vibrate in the background and in battery saver mode.
             @Suppress("DEPRECATION")
             device.vibrate(
                 effect,
                 AudioAttributes.Builder()
-                    .setUsage(usage.audio)
+                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build(),
             )
         }
     }
 
-    private enum class Usage(val audio: Int) {
-        ACCESSIBILITY(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY),
-        NOTIFICATION(AudioAttributes.USAGE_NOTIFICATION),
-    }
+    private enum class Usage { ACCESSIBILITY, BACKGROUND_ALERT }
 
     private companion object {
         const val NO_REPEAT = -1

@@ -115,7 +115,7 @@ class HapticManager(context: Context) {
 
     /** Requests the interruption rhythm after the app has gone into the background. */
     fun requestInterruptionRhythm(): Boolean =
-        playAlarm(GuidanceHaptic.INTERRUPTED, DEFAULT_AMPLITUDE, player::playNotification)
+        playAlarm(GuidanceHaptic.INTERRUPTED, DEFAULT_AMPLITUDE, player::playBackgroundAlert)
 
     private fun playAlarm(haptic: GuidanceHaptic, amplitude: Int, request: (LongArray, Int) -> Boolean): Boolean {
         arbiter.claimUnconditionally(haptic.durationMs)

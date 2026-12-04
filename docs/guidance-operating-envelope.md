@@ -121,8 +121,8 @@ field.
 - If the screen is turned off, or the app goes to the background (the Home button, a call, another app), **the camera
   stops and Guidance detects nothing.** Sailens requests the interruption vibration (three extra-long pulses)
   regardless of the app's vibration settings. With speech on, it also tries to say "Guidance interrupted".
-  Silent mode or Do Not Disturb may block the vibration. When the app returns to the foreground, the session resumes
-  and allows 20 s for the first result before reporting a stall.
+  Silent mode, Do Not Disturb, and battery saver on some devices may block the vibration. When the app returns to
+  the foreground, the session resumes and allows 20 s for the first result before reporting a stall.
 - **From the moment Guidance learns that the app went to the background** (Android tells it a moment after you switch
   away), no prompt is given, not even about a picture still being analysed then. Back in front, prompts return once
   the camera sends pictures again and about half a second of new pictures has been judged.
