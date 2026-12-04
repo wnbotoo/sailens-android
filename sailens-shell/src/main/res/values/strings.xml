@@ -69,6 +69,7 @@
     <string name="safety_notice_no_prompt">No prompt does not mean the way ahead is clear. Sailens cannot see stairs, curbs or drops, does not guide you across roads, and sees nothing outside the camera\'s view. It may miss glass doors, water and unusual objects such as sculptures; do not rely on it to rule these out.</string>
     <string name="safety_notice_walking">Use Sailens only while walking. It does not support running or any other way of moving. Hold the phone upright at chest height, with the rear camera facing the way you are walking.</string>
     <string name="safety_notice_background">When the screen turns off or the app goes to the background, the camera stops and nothing is being detected.</string>
+    <string name="safety_notice_interruption_vibration">Silent mode or Do Not Disturb may block the vibration that tells you guidance has stopped.</string>
     <string name="safety_notice_privacy">Video is processed only on this phone and is not uploaded.</string>
     <string name="safety_notice_title">Before you start</string>
     <string name="safety_notice_footer">You can read this again any time under Safety in Settings.</string>
@@ -85,7 +86,7 @@
     <!-- The vibration for "Guidance cannot see". The fallback, voice-broken and
          guidance-interrupted alerts ignore it, and the text says so: not a hidden exception. -->
     <string name="label_feedback_fault_haptics">Fault alert vibration</string>
-    <string name="settings_feedback_fault_haptics_supporting">Vibrates (long, short, long) when the camera is covered, it is too dark, or the ground is not recognized. If the spoken alert cannot get through in time, it vibrates anyway. Voice-broken and guidance-interrupted alerts always vibrate.</string>
+    <string name="settings_feedback_fault_haptics_supporting">Vibrates (long, short, long) when the camera is covered, it is too dark, or the ground is not recognized. Regardless of this setting, Sailens requests a vibration if a spoken alert cannot get through in time, speech fails, or guidance is interrupted.</string>
     <string name="settings_feedback_fault_haptics_locked">Voice alerts are off, so vibration is the only way to tell you the camera is covered, it is too dark, or the ground is not recognized. It cannot be turned off.</string>
 
     <!-- Haptic vocabulary -->

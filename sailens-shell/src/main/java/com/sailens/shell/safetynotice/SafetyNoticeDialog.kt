@@ -20,7 +20,7 @@ import com.sailens.shell.design.theme.SailensDimens
  * The safety notice, shown instead of the start of Guidance until its current version is confirmed;
  * see [SafetyNoticeGate].
  *
- * Read in this order: the title (a heading), the five paragraphs, where to find them again, and last
+ * Read in this order: the title (a heading), the notice paragraphs, where to find them again, and last
  * the one button. There is no second button: Back, or a tap outside, is how the notice is left
  * without confirming it. The text scrolls on its own between the title and the button, so at a large
  * font size the button stays on screen.

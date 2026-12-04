@@ -159,6 +159,7 @@ class SceneAnalysisViewModel(
             guidanceOutput.protocol.holdBegan()
         },
         playAlarm = { haptic -> hapticManager.play(haptic) },
+        requestInterruptionRhythm = hapticManager::requestInterruptionRhythm,
         speakSystemNotice = { text, priority -> speechManager.speakSystemNotice(text, priority = priority) },
         announceToScreenReader = screenReaderAnnouncer::announce,
         noticeText = noticeText::resolve,

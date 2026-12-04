@@ -110,11 +110,18 @@ class HapticManager(context: Context) {
      * @return whether the vibrator was asked to play it: false on a phone without one, where the motor is
      *   claimed all the same and nothing is felt.
      */
-    fun play(haptic: GuidanceHaptic, amplitude: Int = DEFAULT_AMPLITUDE): Boolean {
+    fun play(haptic: GuidanceHaptic, amplitude: Int = DEFAULT_AMPLITUDE): Boolean =
+        playAlarm(haptic, amplitude, player::play)
+
+    /** Requests the interruption rhythm after the app has gone into the background. */
+    fun requestInterruptionRhythm(): Boolean =
+        playAlarm(GuidanceHaptic.INTERRUPTED, DEFAULT_AMPLITUDE, player::playNotification)
+
+    private fun playAlarm(haptic: GuidanceHaptic, amplitude: Int, request: (LongArray, Int) -> Boolean): Boolean {
         arbiter.claimUnconditionally(haptic.durationMs)
-        val vibrated = player.play(timings = haptic.timings, amplitude = amplitude)
+        val requested = request(haptic.timings, amplitude)
         motorWait.reschedule()
-        return vibrated
+        return requested
     }
 
     /**

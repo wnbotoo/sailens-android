@@ -67,11 +67,20 @@ class SafetyNoticeGateTest {
     }
 
     @Test
-    fun `a new version is not confirmed by the old one, so it is shown again`() {
+    fun `the current notice must be confirmed again after version one`() {
         val memory = Memory(confirmed = 1)
+        val gate = SafetyNoticeGate(memory)
 
         assertTrue(SafetyNoticeGate(memory, version = 1).isConfirmed)
-        assertFalse(SafetyNoticeGate(memory, version = 2).isConfirmed)
+        assertFalse(gate.isConfirmed)
+        gate.show()
+        gate.dismiss()
+        assertEquals(1, memory.confirmed)
+        assertFalse(gate.isConfirmed)
+
+        gate.show()
+        assertTrue(gate.confirm())
+        assertTrue(SafetyNoticeGate(memory).isConfirmed)
     }
 
     @Test

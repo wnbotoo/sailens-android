@@ -155,6 +155,7 @@ internal class ViewModelMirror(
                 guidanceOutput.holdBegan()
             },
             playAlarm = { haptic -> haptics.play(haptic) },
+            requestInterruptionRhythm = { haptics.play(GuidanceHaptic.INTERRUPTED) },
             speakSystemNotice = { text, priority -> speech.speakSystemNotice(text, priority = priority) },
             announceToScreenReader = announceToScreenReader,
             noticeText = noticeText,

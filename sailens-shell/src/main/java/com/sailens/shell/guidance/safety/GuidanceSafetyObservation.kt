@@ -103,6 +103,19 @@ internal class GuidanceSafetyObservation(
         recordAlert(alertTrace(alert, haptic = haptic.name.lowercase(), channel = GuidanceAlertChannels.HAPTICS, result = result))
     }
 
+    /** Android can suppress a background vibration after the request returns. */
+    fun interruptionRhythmRequested(requested: Boolean) = timedCall {
+        val result = if (requested) GuidanceAlertResults.REQUESTED else GuidanceAlertResults.REFUSED
+        recordAlert(
+            alertTrace(
+                SystemAlert.INTERRUPTED,
+                haptic = GuidanceHaptic.INTERRUPTED.name.lowercase(),
+                channel = GuidanceAlertChannels.HAPTICS,
+                result = result,
+            ),
+        )
+    }
+
     /** [alert]'s sentence went to the screen reader, which reports no completion. */
     fun noticePublished(alert: SystemAlert) = timedCall {
         recordAlert(alertTrace(alert, messageKey = alert.sentenceKey(), channel = GuidanceAlertChannels.SCREEN_READER, result = GuidanceAlertResults.PUBLISHED))

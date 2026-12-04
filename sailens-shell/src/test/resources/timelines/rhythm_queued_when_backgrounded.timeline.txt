@@ -30,7 +30,7 @@
 6900 outcome e3 src=59 event_obstacle_center_person CRITICAL revoked=safety_hold
 6900 ui mark_interrupted
 6900 motor alarm interrupted -> played
-6900 alert system interrupted interrupted priority=max channel=haptics result=played
+6900 alert system interrupted interrupted priority=max channel=haptics result=requested
 9500 state interrupted(lifecycle) since=6900 phase=running interrupted=true stall=no_results judgement=degraded(ground_unrecognized) faults=[] channel=haptics_only cause=poll hold=lifecycle(since=6900,stopping,fresh=0,span=0)
 11000 script foreground
 11000 state initializing since=11000 phase=awaiting_first_result interrupted=false stall=none judgement=degraded(ground_unrecognized) faults=[] channel=haptics_only cause=lifecycle_start hold=lifecycle(since=6900,recovering,fresh=0,span=0)

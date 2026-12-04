@@ -14,8 +14,7 @@ import android.os.VibratorManager
  * Deliberately vocabulary-free. Which rhythm means "obstacle on your left" is a Guidance
  * decision, and that vocabulary stays in the shell's Guidance package (architecture.md §6.6).
  * What lives here is the part that is the same for any product: reaching the vibrator, coping
- * with motors that have no amplitude control, and asking for the accessibility usage so the
- * pattern still fires when the phone is silenced.
+ * with motors that have no amplitude control, and selecting the platform vibration usage.
  */
 public class HapticPlayer(context: Context) {
 
@@ -28,7 +27,15 @@ public class HapticPlayer(context: Context) {
      * @param amplitude 1..255, applied to the on segments when the motor supports it.
      * @return whether the vibrator was asked to play it: false on a device without one, where nothing is felt.
      */
-    public fun play(timings: LongArray, amplitude: Int): Boolean {
+    public fun play(timings: LongArray, amplitude: Int): Boolean = play(timings, amplitude, Usage.ACCESSIBILITY)
+
+    /**
+     * Submits a notification vibration, including when the app is in the background.
+     * The result reports submission to Android. Ringer and interruption settings still apply.
+     */
+    public fun playNotification(timings: LongArray, amplitude: Int): Boolean = play(timings, amplitude, Usage.NOTIFICATION)
+
+    private fun play(timings: LongArray, amplitude: Int, usage: Usage): Boolean {
         val device = vibrator ?: return false
         if (!device.hasVibrator()) return false
 
@@ -43,7 +50,7 @@ public class HapticPlayer(context: Context) {
             VibrationEffect.createWaveform(timings, NO_REPEAT)
         }
 
-        vibrate(device, effect)
+        vibrate(device, effect, usage)
         return true
     }
 
@@ -51,28 +58,28 @@ public class HapticPlayer(context: Context) {
         vibrator?.cancel()
     }
 
-    /**
-     * Vibrate with the accessibility usage, so it still fires under Do Not Disturb or silent mode.
-     *
-     * A navigation cue is not a notification. Someone in a meeting or out at night has *more*
-     * reason to be relying on the haptic channel, not less.
-     */
-    private fun vibrate(device: Vibrator, effect: VibrationEffect) {
+    private fun vibrate(device: Vibrator, effect: VibrationEffect, usage: Usage) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            device.vibrate(
-                effect,
-                VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ACCESSIBILITY),
-            )
+            val vibrationUsage = when (usage) {
+                Usage.ACCESSIBILITY -> VibrationAttributes.USAGE_ACCESSIBILITY
+                Usage.NOTIFICATION -> VibrationAttributes.USAGE_NOTIFICATION
+            }
+            device.vibrate(effect, VibrationAttributes.createForUsage(vibrationUsage))
         } else {
             @Suppress("DEPRECATION")
             device.vibrate(
                 effect,
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+                    .setUsage(usage.audio)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build(),
             )
         }
+    }
+
+    private enum class Usage(val audio: Int) {
+        ACCESSIBILITY(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY),
+        NOTIFICATION(AudioAttributes.USAGE_NOTIFICATION),
     }
 
     private companion object {
