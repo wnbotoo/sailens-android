@@ -13,8 +13,9 @@ and what is in the way.
 
 ## Status
 
-Pre-release. The pipeline, UI, and runtime are implemented; on-device tuning is ongoing.
-Target devices are Snapdragon 8 Gen 1 and beyond class hardware.
+The official Sailens app is available from [Sailens releases](https://github.com/wnbotoo/sailens-app/releases).
+On-device tuning of the platform is ongoing. Target devices are Snapdragon 8 Gen 1 and beyond class hardware.
+See the [roadmap](ROADMAP.md) for upcoming work.
 
 While Guidance runs on its screen, the display stays on. If the power button, another app or an
 incoming call sends Sailens to the background there, the camera stops delivering frames and Guidance

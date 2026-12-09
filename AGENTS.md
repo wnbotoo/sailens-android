@@ -118,4 +118,10 @@ python scripts/verify-no-process-history.py
 - If you change backend reporting fields, update `MlRuntimeInfo`, trace encoding/parsing/reporting, live debug UI, and trace replay UI together.
 - Keep start/stop lifecycle symmetry: components with `reset()` should remain wired through `StopSceneAnalysisUseCase`.
 - Present a plan and get agreement before starting a refactor.
-- `docs/` holds reference material that describes the code as it is: contracts, formats, workflows, and reproducible experiment records under `docs/experiments/`. Plans, roadmaps, review designs, operating manuals and status notes do not go into this repository. `scripts/verify-no-process-history.py` (CI) checks comments and docs for process history, that every Markdown path written in a comment or doc names an existing file (and its `§N`, when given, a numbered heading; write a placeholder as `<name>.md`), and that a new top-level doc is listed there with its Chinese twin.
+- `docs/` holds reference material for the current code, including contracts, formats, workflows,
+  and reproducible experiment records under `docs/experiments/`. Keep the public roadmap at the
+  repository root in `ROADMAP.md`. Keep internal plans, review designs, operating manuals and
+  status notes outside this repository. `scripts/verify-no-process-history.py` (CI) checks comments
+  and docs for process history and verifies every Markdown path and numbered section they name.
+  Write placeholders as `<name>.md`. Top-level reference documents under `docs/` are listed in
+  the checker and have Chinese twins.
