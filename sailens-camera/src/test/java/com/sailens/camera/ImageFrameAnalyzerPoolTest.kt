@@ -2,6 +2,7 @@ package com.sailens.camera
 
 import android.graphics.ImageFormat
 import android.graphics.Rect
+import android.hardware.camera2.CameraCharacteristics
 import android.media.Image
 import androidx.camera.core.ImageInfo
 import androidx.camera.core.ImageProxy
@@ -27,6 +28,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -80,6 +82,59 @@ class ImageFrameAnalyzerPoolTest {
             assertEquals(expected.rowStride, actual.rowStride)
             assertEquals(expected.pixelStride, actual.pixelStride)
         }
+    }
+
+    @Test
+    fun `only a valid REALTIME capture stamp is carried as elapsed realtime`() {
+        val receipt = 1_000_000_000L
+        val capture = 400_000_000L
+        val characteristics = CameraCharacteristicsSnapshot(
+            cameraId = "0",
+            capturedAtElapsedRealtimeNanos = 10_000L,
+            sensorOrientationDegrees = null,
+            timestampSource = timestampSourceOf(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME),
+            lensIntrinsicCalibration = null,
+            lensDistortion = null,
+            lensPoseRotation = null,
+            lensPoseTranslation = null,
+            activeArray = null,
+            preCorrectionActiveArray = null,
+            pixelArrayWidth = null,
+            pixelArrayHeight = null,
+            physicalSizeWidthMm = null,
+            physicalSizeHeightMm = null,
+            availableFocalLengthsMm = emptyList(),
+        )
+        var current: CameraCharacteristicsSnapshot? = characteristics
+        val timed = ImageFrameAnalyzer(
+            elapsedRealtimeMs = { receipt / 1_000_000 },
+            elapsedRealtimeNanos = { receipt },
+            cameraCharacteristics = CameraCharacteristicsProvider { current },
+        )
+        val received = mutableListOf<ImageFrame>()
+        timed.frames.onEach {
+            received += it
+            timed.releaseFrame(it)
+        }.launchIn(scope)
+        fun read(stamp: Long = capture): ImageFrame {
+            timed.analyze(YuvImageProxy(width = 6, height = 4, rowStride = 8, seed = 3, captureTimestamp = stamp))
+            return received.last().also {
+                assertEquals(stamp, it.timestamp)
+                assertEquals(receipt, it.receivedElapsedRealtimeNanos)
+            }
+        }
+
+        assertEquals(capture, read().capturedElapsedRealtimeNanos)
+        assertNull(read(0L).capturedElapsedRealtimeNanos)
+        assertNull(read(receipt + 1L).capturedElapsedRealtimeNanos)
+        current = characteristics.copy(timestampSource = CameraTimestampSource.UNKNOWN)
+        assertNull(read().capturedElapsedRealtimeNanos)
+        current = characteristics.copy(timestampSource = CameraTimestampSource.NOT_REPORTED)
+        assertNull(read().capturedElapsedRealtimeNanos)
+        current = characteristics.copy(capturedAtElapsedRealtimeNanos = receipt + 1L)
+        assertNull(read().capturedElapsedRealtimeNanos)
+        current = null
+        assertNull(read().capturedElapsedRealtimeNanos)
     }
 
     @Test
@@ -359,6 +414,7 @@ class ImageFrameAnalyzerPoolTest {
         private val height: Int,
         private val rowStride: Int,
         seed: Int,
+        private val captureTimestamp: Long = 123_456_789L,
     ) : ImageProxy {
         private val yPlane = plane(ByteArray(rowStride * height) { (it * 7 + seed).toByte() }, rowStride, 1)
         private val chroma = ByteArray(rowStride * (height / 2)) { (it * 13 + seed * 5).toByte() }
@@ -375,7 +431,7 @@ class ImageFrameAnalyzerPoolTest {
         override fun getImage(): Image? = null
         override fun getImageInfo(): ImageInfo = object : ImageInfo {
             override fun getTagBundle(): TagBundle = throw UnsupportedOperationException()
-            override fun getTimestamp(): Long = 123_456_789L
+            override fun getTimestamp(): Long = captureTimestamp
             override fun getRotationDegrees(): Int = 90
             override fun populateExifData(exifBuilder: ExifData.Builder) = Unit
         }

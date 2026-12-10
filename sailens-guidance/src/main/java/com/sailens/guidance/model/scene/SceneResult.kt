@@ -43,4 +43,6 @@ data class SceneResult(
      */
     val depthReading: DepthReading = DepthReading.NOT_CONFIGURED,
     val worldPublication: WorldPublication? = null,
+    /** The source's verified capture timestamp, available for rechecking age before delivery. */
+    val capturedElapsedRealtimeNanos: Long? = null,
 )

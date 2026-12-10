@@ -8,6 +8,8 @@ import com.sailens.guidance.delivery.VisionFaultAlerts
 import com.sailens.guidance.model.common.EventPriority
 import com.sailens.guidance.model.scene.SceneEvent
 import com.sailens.guidance.model.scene.SceneResult
+import com.sailens.guidance.safety.FrameFreshness
+import com.sailens.guidance.safety.isStaleAt
 import com.sailens.guidance.processor.decision.SpeechRanks
 import com.sailens.guidance.processor.decision.SpeechScale
 import com.sailens.output.Announcement
@@ -430,23 +432,27 @@ internal class ViewModelMirror(
                 if (worldOwner === world) worldOwner = null
             }.collectLatest { result ->
                 observer.resultArrived(run, result)
-                // :452-469
-                frameCount++
-                world.observeResult(result) {
-                    alerts.onResult(result.qualification.baseline, result.sequenceNumber, result.frameReceivedAtMs)
-                }
-                val holdOrdinary = alerts.holdsOrdinaryPrompts
-                latestSceneResult = result
-                val events = result.events
-                uiState.update {
-                    it.withResultEvents(events, clock(), holdOrdinary).copy(
-                        frameDisplayWidth = result.frameDisplayWidth,
-                        frameDisplayHeight = result.frameDisplayHeight,
+                val stale = result.isStaleAt(clock() * 1_000_000L)
+                val currentResult = result.takeUnless { stale }
+                val baseline = if (stale) FrameFreshness.STALE_QUALIFICATION.baseline else result.qualification.baseline
+                if (!stale) frameCount++
+                world.observeResult(result, baseline) {
+                    alerts.onResult(
+                        baseline, result.sequenceNumber, result.frameReceivedAtMs,
+                        capturedAtMs = result.capturedElapsedRealtimeNanos?.div(1_000_000),
                     )
                 }
-                // :484
-                val offered = eventsForDelivery?.invoke(result, events) ?: events
-                guidanceOutput.onFrame(offered, result.sequenceNumber, result.visionFaults, holdOrdinary)
+                val holdOrdinary = alerts.holdsOrdinaryPrompts
+                latestSceneResult = currentResult
+                val events = currentResult?.events.orEmpty()
+                uiState.update {
+                    it.withResultEvents(events, clock(), holdOrdinary).copy(
+                        frameDisplayWidth = currentResult?.frameDisplayWidth,
+                        frameDisplayHeight = currentResult?.frameDisplayHeight,
+                    )
+                }
+                val offered = eventsForDelivery?.invoke(result, result.events) ?: result.events
+                guidanceOutput.onFrame(offered, result.sequenceNumber, result.visionFaults, holdOrdinary, staleFrame = stale)
                 observer.resultHandled(run, result.sequenceNumber)
             }
         }

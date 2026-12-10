@@ -9,6 +9,7 @@ import com.sailens.guidance.model.scene.SceneEvent
 import com.sailens.guidance.model.scene.SceneResult
 import com.sailens.guidance.model.trace.GuidanceAlertTrace
 import com.sailens.guidance.model.trace.PromptOutcomeTrace
+import com.sailens.guidance.model.trace.PromptRevokeReasons
 import com.sailens.guidance.model.trace.SafetyStateTrace
 import com.sailens.guidance.safety.BaselineQualification
 import com.sailens.guidance.safety.traceLevel
@@ -20,6 +21,8 @@ import com.sailens.shell.device.NavigationClaim
 import com.sailens.shell.device.SharedEngineOwner
 import com.sailens.shell.guidance.safety.GuidanceSystemAlerts
 import com.sailens.shell.guidance.screen.GuidanceOutputWiring
+import com.sailens.shell.guidance.screen.StatusTitle
+import com.sailens.shell.guidance.screen.statusCardContent
 import com.sailens.shell.guidance.settings.GuidanceFeedbackSettings
 import com.sailens.shell.safetynotice.SAFETY_NOTICE_VERSION
 import com.sailens.shell.safetynotice.SafetyNoticeStore
@@ -34,6 +37,7 @@ import kotlinx.coroutines.isActive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -48,6 +52,7 @@ import org.junit.Test
 class MirrorOrderTest {
 
     private val calls = mutableListOf<String>()
+    private val promptOutcomes = mutableListOf<PromptOutcomeTrace>()
     private var now = 0L
     private var failure: Throwable? = null
 
@@ -105,7 +110,9 @@ class MirrorOrderTest {
         override fun onStallWatchStarted() { calls += "alerts.onStallWatchStarted" }
         override fun onStallWatchStopped() { calls += "alerts.onStallWatchStopped" }
         override fun onFlowStarted() { calls += "alerts.onFlowStarted running=${ui.isRunning}" }
-        override fun onResult(baseline: BaselineQualification, sequenceNumber: Long, receivedAtMs: Long?) { calls += "alerts.onResult ${baseline.traceLevel}" }
+        override fun onResult(baseline: BaselineQualification, sequenceNumber: Long, receivedAtMs: Long?, capturedAtMs: Long?) {
+            calls += "alerts.onResult ${baseline.traceLevel}"
+        }
         override fun onFlowFailed(error: Throwable) { calls += "alerts.onFlowFailed ${error.message}" }
         override fun onStopped() { calls += "alerts.onStopped running=${ui.isRunning} scope=${if (mirror.viewModelScope.isActive) "active" else "cancelled"}" }
         override fun endOfSession() { calls += "alerts.endOfSession" }
@@ -126,7 +133,9 @@ class MirrorOrderTest {
             // GuidanceOutputWiring.stop: speech, then the motor, after the block.
             calls += "output.stop: speech and motor"
         }
-        override fun onFrame(events: List<SceneEvent>, sequenceNumber: Long, visionFaults: VisionFaults, holdOrdinary: Boolean) { calls += "output.onFrame $sequenceNumber hold=$holdOrdinary" }
+        override fun onFrame(events: List<SceneEvent>, sequenceNumber: Long, visionFaults: VisionFaults, holdOrdinary: Boolean, staleFrame: Boolean) {
+            calls += "output.onFrame $sequenceNumber hold=$holdOrdinary"
+        }
         override fun holdBegan() { calls += "output.holdBegan" }
         override fun settingsChanged() { calls += "output.settingsChanged" }
         override fun reset() { calls += "output.reset" }
@@ -152,7 +161,7 @@ class MirrorOrderTest {
         override fun error(tag: String, message: String, throwable: Throwable?) = Unit
     }
 
-    private fun build(safetyNoticeStore: SafetyNoticeStore = ConfirmedSafetyNotice) {
+    private fun build(safetyNoticeStore: SafetyNoticeStore = ConfirmedSafetyNotice, resultSeams: MirrorSeams = seams) {
         mirror = ViewModelMirror(
             frames = { emptyFlow() },
             depthFrames = { emptyFlow() },
@@ -179,7 +188,7 @@ class MirrorOrderTest {
             record = object : SessionRecord {
                 override fun recordSafetyState(trace: SafetyStateTrace) = Unit
                 override fun recordGuidanceAlert(trace: GuidanceAlertTrace) = Unit
-                override fun recordPromptOutcome(trace: PromptOutcomeTrace) = Unit
+                override fun recordPromptOutcome(trace: PromptOutcomeTrace) { promptOutcomes += trace }
                 override fun ui(what: String, detail: String?) = Unit
             },
             settings = settings,
@@ -198,7 +207,7 @@ class MirrorOrderTest {
             clock = { now },
             context = dispatcher + CoroutineExceptionHandler { _, error -> failure = error },
             observer = observer,
-            seams = seams,
+            seams = resultSeams,
             safetyNoticeStore = safetyNoticeStore,
         )
     }
@@ -359,6 +368,57 @@ class MirrorOrderTest {
             drained(),
         )
         assertEquals("the frame's events are in the UI state (:483-490)", listOf(event), ui.lastEvents)
+    }
+
+    @Test
+    fun `results that arrive too late pause delivery and the releasing result can speak`() {
+        build(resultSeams = SessionSimulator.RealSeams)
+        drained()
+        mirror.toggleAnalysis()
+        drained()
+        var seq = 0L
+        fun frame(at: Long, capturedAt: Long?): List<String> {
+            advanceTo(at)
+            val event = SceneEvent(
+                timestamp = at,
+                category = EventCategory.OBSTACLE,
+                priority = EventPriority.HIGH,
+                messageKey = "event_obstacle_center_person",
+                expiresAt = at + 3_000,
+                dedupeKey = "d",
+            )
+            check(upstream.trySend(SceneResult(
+                sequenceNumber = ++seq,
+                passableMask = null,
+                events = listOf(event),
+                frameReceivedAtMs = at - 1,
+                capturedElapsedRealtimeNanos = capturedAt?.times(1_000_000),
+            )).isSuccess)
+            return drained()
+        }
+
+        assertTrue("a fresh result speaks", "speech.speak" in frame(1_000, 950))
+        assertFalse("a late result with a new receipt is dropped", "speech.speak" in frame(1_500, 999))
+        assertEquals(StatusTitle.HeldStaleFrame, ui.statusCardContent().title)
+        assertEquals(PromptRevokeReasons.SAFETY_HOLD, promptOutcomes.last().revokeReason)
+        val whileHeld = listOf(
+            1_600L to 1_050L,
+            1_700L to 1_350L,
+            1_800L to null,
+            1_850L to 1_810L,
+            2_200L to 2_150L,
+            2_349L to 2_300L,
+        )
+        for ((at, capturedAt) in whileHeld) {
+            val attempted = frame(at, capturedAt)
+            assertFalse("held at $at", "speech.speak" in attempted || "haptics.triggerOrQueue" in attempted)
+            assertEquals(PromptRevokeReasons.SAFETY_HOLD, promptOutcomes.last().revokeReason)
+            assertNull(ui.activeStatusEvent)
+        }
+        assertEquals(StatusTitle.Confirming, ui.statusCardContent().title)
+        assertTrue("the result that reaches 500 ms speaks", "speech.speak" in frame(2_350, 2_301))
+        assertTrue(promptOutcomes.last().deliveredAt != null)
+        assertTrue(ui.statusCardContent().title is StatusTitle.Event)
     }
 
     @Test

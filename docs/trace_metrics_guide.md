@@ -812,6 +812,10 @@ Each is absent in traces written before it existed, which means "not recorded", 
 - `receiptToDecisionMs`: from the frame source receiving the frame to the decision, both elapsed
   realtime. It leaves out exposure to receipt, so it is not the frame's whole age. Absent when the
   source did not record the receipt.
+- `captureAgeAtAnalysisMs` measures exposure to analysis entry for a frame with a verified `REALTIME`
+  camera timestamp. `null` means its capture age was unavailable. Guidance skips analysis when the
+  capture age exceeds 500 ms and checks again before offering a prompt. A result found stale is
+  marked `stale_frame` in the safety state. Frames rejected at entry have no `frame` record.
 - `receivedElapsedMs`: when the frame source received the frame, elapsed-realtime milliseconds: the
   time the safety state judges a result's freshness by after a stop (see `hold` below). The same value
   the safety state reads. Absent when the source did not record the receipt.
@@ -898,7 +902,7 @@ By the first rule that holds:
    one for 2.5 s after results;
 5. `initializing`: starting, or running and waiting for the first result, also again after coming
    back to the foreground;
-6. `stop_required` (`camera_obstructed` / `too_dark`): the latest frame was unqualified;
+6. `stop_required` (`camera_obstructed` / `too_dark` / `stale_frame`): the latest frame was unqualified;
 7. `degraded`: part of the judgement paused (`ground_unrecognized`) or own speech impaired
    (`speech_unavailable`, `speech_not_ready`);
 8. `guiding`.
@@ -932,7 +936,7 @@ The analysis flow closes the trace before the shell handles its error, so `faile
 it are never in a trace. The report says when a trace's flow ended on an error.
 
 `hold`, when present, says ordinary prompts are held after a stop: `cause` (the stop that began it:
-`camera_obstructed`, `too_dark`, `startup_stalled`, `perception_stalled`, `lifecycle`), `sinceElapsedMs`
+`camera_obstructed`, `too_dark`, `stale_frame`, `startup_stalled`, `perception_stalled`, `lifecycle`), `sinceElapsedMs`
 (when that stop began: a result whose frame was received at or before it is stale and does not count),
 `stopping` (the stop's cause still holds; false once it has gone and fresh results are awaited),
 `freshResults` and `freshSpanMs` (the fresh results counted since, and how far apart the first and last
@@ -942,6 +946,8 @@ frame of the latest one counted: a frame's `sequenceNumber`, not a record's `seq
 by the result that makes three fresh results spanning 500 ms of picture; that record has `holdReleased`
 with the same fields for the end of it, that result counted in, and `sourceSequenceNumber` its frame.
 Only that record: a session's opening, written again from it, carries the state after the release.
+When capture time is comparable, a frame captured at or before the stop is also excluded. A
+hold that saw a `stale_frame` counts only results with a comparable capture time and a recorded receipt.
 While a hold recovers the state stays the stop it was (`stop_required` with its reason, or
 `initializing` after the background), so the time a stop holds includes the wait for fresh results.
 `session_start.holdTrace` says the trace records holds and frames their receipt; without it no `hold`

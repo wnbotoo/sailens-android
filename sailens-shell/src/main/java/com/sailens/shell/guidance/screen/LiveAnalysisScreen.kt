@@ -456,6 +456,7 @@ private fun PrimaryStatusView(
         // The sentence spoken for the stop, word for word: the same renderer as speech.
         is StatusTitle.HeldFault -> textResolver.resolve(SceneEventText(messageKey = headline.messageKey))
         StatusTitle.HeldStall -> stringResource(R.string.notice_guidance_stalled)
+        StatusTitle.HeldStaleFrame -> stringResource(R.string.status_stale_camera_frame)
         StatusTitle.Confirming -> stringResource(R.string.status_hold_confirming_title)
         // The sentence its notice is spoken with, word for word: the same renderer as speech.
         is StatusTitle.Paused -> textResolver.resolve(SceneEventText(messageKey = headline.messageKey))

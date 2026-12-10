@@ -27,6 +27,7 @@ public class ImageFrameAnalyzer(
     private val elapsedRealtimeNanos: () -> Long = SystemClock::elapsedRealtimeNanos,
     private val sourceGeometryOf: (ImageProxy) -> FrameSourceGeometry? = ::readSourceGeometry,
     private val measureFrameTiming: Boolean = false,
+    private val cameraCharacteristics: CameraCharacteristicsProvider? = null,
 ) : ImageAnalysis.Analyzer, FrameSource, FrameSnapshotProvider {
     private var nextSequenceNumber = 0L
     private val emittedFrames = AtomicLong(0L)
@@ -69,6 +70,10 @@ public class ImageFrameAnalyzer(
                 if (subscribed.isEmpty()) pool.trim()
                 return
             }
+            // A snapshot from a binding installed after receipt does not describe this frame.
+            val timestampSource = cameraCharacteristics?.currentSnapshot()
+                ?.takeIf { it.capturedAtElapsedRealtimeNanos <= receivedNanos }
+                ?.timestampSource
             val buffers = pool.acquire()
             try {
                 val copyStarted = if (measureFrameTiming) elapsedRealtimeNanos() else 0L
@@ -81,6 +86,9 @@ public class ImageFrameAnalyzer(
                 val frame = converted.copy(
                     receivedElapsedRealtimeNanos = receivedNanos,
                     sourceGeometry = sourceGeometryOf(proxy),
+                    capturedElapsedRealtimeNanos = converted.timestamp.takeIf {
+                        timestampSource == CameraTimestampSource.REALTIME && it in 1..receivedNanos
+                    },
                 )
                 latestFrame.record(frame, buffers)
                 if (due.isEmpty()) {

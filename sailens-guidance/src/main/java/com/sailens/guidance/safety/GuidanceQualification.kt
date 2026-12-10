@@ -55,8 +55,8 @@ sealed interface BaselineQualification {
     data class Unqualified(val reason: UnqualifiedReason, val alsoDegraded: Set<DegradeReason>) : BaselineQualification
 }
 
-/** The picture itself is unusable. Both suppress every prompt (`EventConflictResolver`), so neither is a degradation. */
-enum class UnqualifiedReason { CAMERA_OBSTRUCTED, TOO_DARK }
+/** The picture itself is unusable, so no prompt based on it may be given. */
+enum class UnqualifiedReason { CAMERA_OBSTRUCTED, TOO_DARK, STALE_FRAME }
 
 /** A part of the judgement is paused. */
 enum class DegradeReason {
@@ -94,7 +94,7 @@ sealed interface CapabilityStatus {
     data class Unavailable(val issues: Set<String>) : CapabilityStatus
 }
 
-/** The vision faults this qualification stands for: lossless, and equal to what the event generator computes. */
+/** The vision faults the event generator can infer from the contents of the picture. */
 fun BaselineQualification.visionFaults(): VisionFaults = when (this) {
     BaselineQualification.Qualified -> VisionFaults.NONE
     is BaselineQualification.Degraded -> VisionFaults(
@@ -105,6 +105,7 @@ fun BaselineQualification.visionFaults(): VisionFaults = when (this) {
         frameQuality = when (reason) {
             UnqualifiedReason.CAMERA_OBSTRUCTED -> FrameQuality.OBSTRUCTED
             UnqualifiedReason.TOO_DARK -> FrameQuality.TOO_DARK
+            UnqualifiedReason.STALE_FRAME -> FrameQuality.OK
         },
         groundUnrecognized = DegradeReason.GROUND_UNRECOGNIZED in alsoDegraded,
     )

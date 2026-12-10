@@ -104,9 +104,21 @@ class GuidanceOutputProtocol(
      * @param holdOrdinary Guidance holds prompts after a stop: an ordinary primary prompt
      *   ([SceneEvent.isOrdinaryPrompt]) is not offered to any channel or to the description, and is revoked as
      *   [PromptRevokeReasons.SAFETY_HOLD], with its `prompt_outcome`. The vision faults are told as ever.
+     * @param staleFrame the frame expired before delivery. A pending decision is revoked, and its
+     *   pixels provide no evidence that a vision fault began or recovered.
      */
-    fun onFrame(events: List<SceneEvent>, sequenceNumber: Long, visionFaults: VisionFaults, holdOrdinary: Boolean = false) {
+    fun onFrame(
+        events: List<SceneEvent>,
+        sequenceNumber: Long,
+        visionFaults: VisionFaults,
+        holdOrdinary: Boolean = false,
+        staleFrame: Boolean = false,
+    ) {
         val frameAt = speech.settleFrame()
+        if (staleFrame) {
+            onSceneEvents(events, sequenceNumber, holdOrdinary, staleFrame = true)
+            return
+        }
         frameAtMs = frameAt
         visionFaultAlerts.observe(frameAt, visionFaults, settings.visionFaults())
         onSceneEvents(events, sequenceNumber, holdOrdinary)
@@ -205,7 +217,7 @@ class GuidanceOutputProtocol(
         return if (taken) ModeNotice.Offer.ACCEPTED else ModeNotice.Offer.REFUSED
     }
 
-    private fun onSceneEvents(events: List<SceneEvent>, sequenceNumber: Long, holdOrdinary: Boolean) {
+    private fun onSceneEvents(events: List<SceneEvent>, sequenceNumber: Long, holdOrdinary: Boolean, staleFrame: Boolean = false) {
         if (events.isEmpty()) return
         // Guidance 为这一条（且只为这一条）记了冷却，见 DecideEventsUseCase。
         val primaryEvent = events.first()
@@ -216,7 +228,7 @@ class GuidanceOutputProtocol(
 
         // 自带语音接收了、又要等结果时，这里不确认：结果来了再说。
         val prompt = PromptSpeech(primaryEvent)
-        val held = holdOrdinary && primaryEvent.isOrdinaryPrompt
+        val held = staleFrame || (holdOrdinary && primaryEvent.isOrdinaryPrompt)
 
         // 等描述 / 打断描述 / 送达就确认冷却、没送达就撤销冷却，并为这条提示写一条 prompt_outcome（实际
         // 送达的通道或撤回原因）——整条规则在 offerAndTraceGuidancePrompt 里，有单测。
@@ -225,6 +237,7 @@ class GuidanceOutputProtocol(
             sourceSequenceNumber = sequenceNumber,
             outputs = outputs,
             heldAfterStop = held,
+            toldByVisionFaultAlerts = !staleFrame && primaryEvent.isToldByVisionFaultAlerts(),
             waitsForDescription = !held && description.waits(primaryEvent.priority),
             now = wallClock,
             preemptDescription = { description.preempt(primaryEvent.messageKey) },

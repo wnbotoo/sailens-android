@@ -50,6 +50,8 @@ public data class Yuv420FrameData(
  * @param sourceGeometry how this frame's buffer relates to the camera sensor, as the capture
  *   source reported it; null when the source does not provide it.
  * @param ingressTiming capture checkpoints supplied by a source with pipeline timing enabled.
+ * @param capturedElapsedRealtimeNanos the capture timestamp when the frame source can prove it
+ *   uses `SystemClock.elapsedRealtimeNanos()`; null when the time base is unknown or the stamp is invalid.
  */
 public data class ImageFrame(
     val width: Int,
@@ -63,6 +65,7 @@ public data class ImageFrame(
     val receivedElapsedRealtimeNanos: Long = 0L,
     val sourceGeometry: FrameSourceGeometry? = null,
     val ingressTiming: FrameIngressTiming? = null,
+    val capturedElapsedRealtimeNanos: Long? = null,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -77,7 +80,8 @@ public data class ImageFrame(
             yuvData == other.yuvData &&
             receivedElapsedRealtimeNanos == other.receivedElapsedRealtimeNanos &&
             sourceGeometry == other.sourceGeometry &&
-            ingressTiming == other.ingressTiming
+            ingressTiming == other.ingressTiming &&
+            capturedElapsedRealtimeNanos == other.capturedElapsedRealtimeNanos
     }
 
     override fun hashCode(): Int {
@@ -92,6 +96,7 @@ public data class ImageFrame(
         result = 31 * result + receivedElapsedRealtimeNanos.hashCode()
         result = 31 * result + (sourceGeometry?.hashCode() ?: 0)
         result = 31 * result + (ingressTiming?.hashCode() ?: 0)
+        result = 31 * result + (capturedElapsedRealtimeNanos?.hashCode() ?: 0)
         return result
     }
 }

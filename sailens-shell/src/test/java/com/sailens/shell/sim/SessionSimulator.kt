@@ -357,7 +357,7 @@ internal object SessionSimulator {
     }
 
     /** Reaches the real alerts and wiring the mirror builds. */
-    private object RealSeams : MirrorSeams {
+    internal object RealSeams : MirrorSeams {
         override fun alerts(build: () -> GuidanceSystemAlerts): MirrorAlerts {
             val alerts = build()
             return object : MirrorAlerts {
@@ -365,8 +365,8 @@ internal object SessionSimulator {
                 override fun onStallWatchStarted() = alerts.onStallWatchStarted()
                 override fun onStallWatchStopped() = alerts.onStallWatchStopped()
                 override fun onFlowStarted() = alerts.onFlowStarted()
-                override fun onResult(baseline: BaselineQualification, sequenceNumber: Long, receivedAtMs: Long?) =
-                    alerts.onResult(baseline, sequenceNumber, receivedAtMs)
+                override fun onResult(baseline: BaselineQualification, sequenceNumber: Long, receivedAtMs: Long?, capturedAtMs: Long?) =
+                    alerts.onResult(baseline, sequenceNumber, receivedAtMs, capturedAtMs)
                 override fun onFlowFailed(error: Throwable) = alerts.onFlowFailed(error)
                 override fun onStopped() = alerts.onStopped()
                 override fun endOfSession() = alerts.endOfSession()
@@ -383,8 +383,8 @@ internal object SessionSimulator {
             val wiring = build()
             return object : MirrorOutput {
                 override fun stop(beforeOutputsStop: () -> Unit) = wiring.stop(beforeOutputsStop)
-                override fun onFrame(events: List<SceneEvent>, sequenceNumber: Long, visionFaults: VisionFaults, holdOrdinary: Boolean) =
-                    wiring.protocol.onFrame(events, sequenceNumber, visionFaults, holdOrdinary)
+                override fun onFrame(events: List<SceneEvent>, sequenceNumber: Long, visionFaults: VisionFaults, holdOrdinary: Boolean, staleFrame: Boolean) =
+                    wiring.protocol.onFrame(events, sequenceNumber, visionFaults, holdOrdinary, staleFrame)
                 override fun holdBegan() = wiring.protocol.holdBegan()
                 override fun settingsChanged() = wiring.protocol.settingsChanged()
                 override fun reset() = wiring.protocol.reset()

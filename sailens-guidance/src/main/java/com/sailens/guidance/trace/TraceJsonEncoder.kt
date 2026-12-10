@@ -254,6 +254,7 @@ internal object TraceJsonEncoder {
         }
         frameTrace.receiptToDecisionMs?.let { put("receiptToDecisionMs", it) }
         frameTrace.receivedElapsedMs?.let { put("receivedElapsedMs", it) }
+        put("captureAgeAtAnalysisMs", frameTrace.captureAgeAtAnalysisMs ?: JSONObject.NULL)
         frameTrace.depthRunId?.let { put("depthRunId", it) }
         frameTrace.depthAgeMs?.let { put("depthAgeMs", it) }
     }

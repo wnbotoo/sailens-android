@@ -173,10 +173,10 @@ internal class GuidanceSystemAlerts(
      * the source received that frame (null: not recorded): the stall detector hears of it, then the monitor, with
      * `isReady` as it reads then.
      */
-    fun onResult(baseline: BaselineQualification, sequenceNumber: Long, receivedAtMs: Long?) {
+    fun onResult(baseline: BaselineQualification, sequenceNumber: Long, receivedAtMs: Long?, capturedAtMs: Long? = null) {
         checkFacts(SafetyInput.RESULT)
         stallDetector.onResult(clock())
-        observe { onResult(clock(), baseline, sequenceNumber, receivedAtMs, speechReady = speechReady()) }
+        observe { onResult(clock(), baseline, sequenceNumber, receivedAtMs, speechReady = speechReady(), capturedAtMs = capturedAtMs) }
     }
 
     /**

@@ -16,7 +16,12 @@ import org.koin.dsl.module
 
 public val cameraModule: Module = module {
     single { Camera(measureFrameTiming = getOrNull<PipelineTimingConfig>()?.enabled == true) } bind CameraCharacteristicsProvider::class
-    single { ImageFrameAnalyzer(measureFrameTiming = getOrNull<PipelineTimingConfig>()?.enabled == true) }
+    single {
+        ImageFrameAnalyzer(
+            measureFrameTiming = getOrNull<PipelineTimingConfig>()?.enabled == true,
+            cameraCharacteristics = get(),
+        )
+    }
         .binds(arrayOf(
             ImageAnalysis.Analyzer::class,
             FrameSource::class,

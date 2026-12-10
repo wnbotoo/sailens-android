@@ -184,12 +184,13 @@ internal inline fun offerAndTraceGuidancePrompt(
     revoke: (reason: String) -> Unit,
     record: (PromptOutcomeTrace) -> Unit,
     heldAfterStop: Boolean = false,
+    toldByVisionFaultAlerts: Boolean = event.isToldByVisionFaultAlerts(),
 ): GuidanceDeliveryResult {
     var revokeReason: String? = null
     val result = offerGuidancePrompt(
         heldAfterStop = heldAfterStop,
         waitsForDescription = waitsForDescription,
-        toldByVisionFaultAlerts = event.isToldByVisionFaultAlerts(),
+        toldByVisionFaultAlerts = toldByVisionFaultAlerts,
         preemptDescription = preemptDescription,
         deliver = deliver,
         confirm = confirm,

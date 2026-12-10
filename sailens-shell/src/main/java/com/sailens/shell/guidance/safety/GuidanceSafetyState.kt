@@ -43,7 +43,7 @@ sealed interface GuidanceSafetyState {
     data class Failed(val reason: FailureReason) : GuidanceSafetyState
 }
 
-enum class StopReason { CAMERA_OBSTRUCTED, TOO_DARK, STARTUP_STALLED, PERCEPTION_STALLED }
+enum class StopReason { CAMERA_OBSTRUCTED, TOO_DARK, STALE_FRAME, STARTUP_STALLED, PERCEPTION_STALLED }
 
 enum class InterruptReason { LIFECYCLE }
 
@@ -68,7 +68,7 @@ enum class OutputFault {
  * Why ordinary prompts are held: the stop that began it. A stop for the camera or a stall is a [StopReason]; going to the
  * background is [LIFECYCLE].
  */
-enum class HoldCause { CAMERA_OBSTRUCTED, TOO_DARK, STARTUP_STALLED, PERCEPTION_STALLED, LIFECYCLE }
+enum class HoldCause { CAMERA_OBSTRUCTED, TOO_DARK, STALE_FRAME, STARTUP_STALLED, PERCEPTION_STALLED, LIFECYCLE }
 
 /**
  * What the status card shows of a hold: the stop that began it, and whether that stop's cause still holds ([stopping])
@@ -175,6 +175,7 @@ internal fun GuidanceSafetyAxes.state(): GuidanceSafetyState {
 private fun HoldCause.recoveringState(): GuidanceSafetyState = when (this) {
     HoldCause.CAMERA_OBSTRUCTED -> GuidanceSafetyState.StopRequired(StopReason.CAMERA_OBSTRUCTED)
     HoldCause.TOO_DARK -> GuidanceSafetyState.StopRequired(StopReason.TOO_DARK)
+    HoldCause.STALE_FRAME -> GuidanceSafetyState.StopRequired(StopReason.STALE_FRAME)
     HoldCause.STARTUP_STALLED -> GuidanceSafetyState.StopRequired(StopReason.STARTUP_STALLED)
     HoldCause.PERCEPTION_STALLED -> GuidanceSafetyState.StopRequired(StopReason.PERCEPTION_STALLED)
     HoldCause.LIFECYCLE -> GuidanceSafetyState.Initializing
@@ -188,6 +189,7 @@ internal fun GuidanceSafetyAxes.stopCause(): HoldCause? = when (val state = copy
     is GuidanceSafetyState.StopRequired -> when (state.reason) {
         StopReason.CAMERA_OBSTRUCTED -> HoldCause.CAMERA_OBSTRUCTED
         StopReason.TOO_DARK -> HoldCause.TOO_DARK
+        StopReason.STALE_FRAME -> HoldCause.STALE_FRAME
         StopReason.STARTUP_STALLED -> HoldCause.STARTUP_STALLED
         StopReason.PERCEPTION_STALLED -> HoldCause.PERCEPTION_STALLED
     }
@@ -199,6 +201,7 @@ internal fun GuidanceSafetyAxes.stopCause(): HoldCause? = when (val state = copy
 private fun UnqualifiedReason.toStopReason(): StopReason = when (this) {
     UnqualifiedReason.CAMERA_OBSTRUCTED -> StopReason.CAMERA_OBSTRUCTED
     UnqualifiedReason.TOO_DARK -> StopReason.TOO_DARK
+    UnqualifiedReason.STALE_FRAME -> StopReason.STALE_FRAME
 }
 
 /**

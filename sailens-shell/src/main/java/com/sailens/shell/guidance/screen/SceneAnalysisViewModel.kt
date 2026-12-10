@@ -12,6 +12,8 @@ import com.sailens.guidance.model.common.EventPriority
 import com.sailens.guidance.processor.decision.SpeechRanks
 import com.sailens.guidance.processor.decision.SpeechScale
 import com.sailens.guidance.model.scene.SceneResult
+import com.sailens.guidance.safety.FrameFreshness
+import com.sailens.guidance.safety.isStaleAt
 import com.sailens.core.log.LogService
 import com.sailens.guidance.service.TraceService
 import com.sailens.guidance.usecase.decision.AcceptedPromptUseCase
@@ -489,28 +491,34 @@ class SceneAnalysisViewModel(
                 owner.close()
                 if (worldOwner === owner) worldOwner = null
             }.collectLatest { result ->
-                frameCount++
+                val stale = result.isStaleAt(SystemClock.elapsedRealtimeNanos())
+                val currentResult = result.takeUnless { stale }
+                val baseline = if (stale) FrameFreshness.STALE_QUALIFICATION.baseline else result.qualification.baseline
+                if (!stale) frameCount++
                 // Before the frame's prompts are delivered: they, and the card, go by the hold this result leaves.
-                owner.observeResult(result) {
-                    alerts.onResult(result.qualification.baseline, result.sequenceNumber, result.frameReceivedAtMs)
+                owner.observeResult(result, baseline) {
+                    alerts.onResult(
+                        baseline, result.sequenceNumber, result.frameReceivedAtMs,
+                        capturedAtMs = result.capturedElapsedRealtimeNanos?.div(1_000_000),
+                    )
                 }
                 val holdOrdinary = alerts.holdsOrdinaryPrompts
-                latestSceneResult = result
+                latestSceneResult = currentResult
                 val overlayMode = _uiState.value.overlayMode
-                val events = result.events
-                val latestSceneDebugInfo = result.debugInfo.takeIf {
+                val events = currentResult?.events.orEmpty()
+                val latestSceneDebugInfo = currentResult?.debugInfo.takeIf {
                     sceneOverlayConfig.enableDebugPanel && guidanceDiagnosticsStore.state.value.showDiagnostics
                 }
                 _uiState.update {
                     it.withResultEvents(events, clock(), holdOrdinary).copy(
-                        frameDisplayWidth = result.frameDisplayWidth,
-                        frameDisplayHeight = result.frameDisplayHeight,
-                        obstacleDetections = result.obstacleDetectionsForOverlay(overlayMode),
+                        frameDisplayWidth = currentResult?.frameDisplayWidth,
+                        frameDisplayHeight = currentResult?.frameDisplayHeight,
+                        obstacleDetections = currentResult?.obstacleDetectionsForOverlay(overlayMode).orEmpty(),
                         latestSceneDebugInfo = latestSceneDebugInfo,
                     )
                 }
-                scheduleOverlayRender(result, overlayMode)
-                if (frameCount == 1L) {
+                scheduleOverlayRender(currentResult, overlayMode)
+                if (!stale && frameCount == 1L) {
                     logger.info(
                         TAG,
                         "First frame diagnostics",
@@ -523,7 +531,7 @@ class SceneAnalysisViewModel(
                         )
                     )
                 }
-                guidanceOutput.protocol.onFrame(events, result.sequenceNumber, result.visionFaults, holdOrdinary)
+                guidanceOutput.protocol.onFrame(result.events, result.sequenceNumber, result.visionFaults, holdOrdinary, staleFrame = stale)
             }
         }
     }

@@ -15,6 +15,7 @@ import com.sailens.guidance.model.common.DistanceLevel
 import com.sailens.guidance.model.common.PerceptionProfile
 import com.sailens.guidance.motion.NoOrientationSource
 import com.sailens.guidance.motion.OrientationSource
+import com.sailens.guidance.model.analysis.FrameQuality
 import com.sailens.guidance.model.perception.ObstacleModelOutput
 import com.sailens.guidance.model.perception.SegmentationMask
 import com.sailens.guidance.model.perception.SegmentationOutput
@@ -55,6 +56,9 @@ import com.sailens.guidance.model.trace.SessionTraceSummary
 import com.sailens.runtime.accelerator.AcceleratorCoordinator
 import com.sailens.guidance.safety.GuidanceCapability
 import com.sailens.guidance.safety.GuidanceQualification
+import com.sailens.guidance.safety.FrameFreshness
+import com.sailens.guidance.safety.isStaleAt
+import com.sailens.guidance.safety.isStaleFrame
 import com.sailens.guidance.safety.traceLevel
 import com.sailens.guidance.safety.traceReasons
 import com.sailens.guidance.safety.visionFaults
@@ -66,6 +70,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -234,6 +239,39 @@ class StartSceneAnalysisFailureTest {
     }
 
     @Test
+    fun `old captures bypass perception even with fresh receipts while comparable fresh and unknown stamps are processed`() {
+        val now = 10_000_000_000L
+        val atLimit = now - FrameFreshness.MAX_CAPTURE_AGE_NANOS
+        val capturedAt = listOf(atLimit) + List(6) { atLimit - 1 } + listOf(null, now + 1, now - 80_000_000)
+        val calls = mutableListOf<String>()
+        val traced = mutableListOf<FrameTrace>()
+        val trace = object : TraceService by NoOpTraceService {
+            override fun recordFrame(frameTrace: FrameTrace) { traced += frameTrace }
+        }
+        val results = runBlocking {
+            useCase(ScriptedRepository(List(4) { true }, calls), maxFailures = 3, trace = trace, elapsedRealtimeNanos = { now })(
+                frames(capturedAt.size, receivedAt = { now - 1_000_000 }).map { frame ->
+                    val capture = capturedAt[frame.sequenceNumber.toInt() - 1]
+                    frame.copy(timestamp = capture ?: frame.timestamp, capturedElapsedRealtimeNanos = capture)
+                },
+                releaseFrame = { calls += "release ${it.sequenceNumber}" },
+                semanticMaskSnapshot = { false },
+            ).toList()
+        }
+
+        val analyzed = listOf(1L, 8L, 9L, 10L)
+        assertEquals(analyzed.map { "segment $it" }, calls.filter { it.startsWith("segment") })
+        assertEquals((1..10).map { "release $it" }, calls.filter { it.startsWith("release") })
+        assertEquals((1L..10L).toList(), results.map { it.sequenceNumber })
+        assertEquals((2L..7L).toList(), results.filter { it.qualification.baseline.isStaleFrame }.map { it.sequenceNumber })
+        assertTrue(results.subList(1, 7).all { it.events.isEmpty() && it.passableMask == null && it.isStaleAt(now) })
+        assertEquals(analyzed, traced.map { it.sequenceNumber })
+        assertEquals(listOf(500.0, null, null, 80.0), traced.map { it.captureAgeAtAnalysisMs })
+        assertTrue("expired only in the queue", !results.first().isStaleAt(now) && results.first().isStaleAt(now + 1))
+        assertEquals("stale frames did not advance the lens debounce", FrameQuality.OK, results.last().visionFaults.frameQuality)
+    }
+
+    @Test
     fun `the optional inputs change the capabilities, never the baseline`() {
         fun run(orientation: OrientationSource, groundContact: Boolean, phone: PhoneGeometrySettings): List<GuidanceQualification> = runBlocking {
             useCase(
@@ -304,6 +342,7 @@ class StartSceneAnalysisFailureTest {
         groundContact: GroundContactDistanceConfig = GroundContactDistanceConfig(),
         phone: PhoneGeometrySettings = PhoneGeometrySettings.DEFAULT,
         depthLane: DepthGeometryLane? = null,
+        elapsedRealtimeNanos: () -> Long = { 1_000_000_000L },
     ): StartSceneAnalysisUseCase {
         val perceptionConfig = PerceptionConfig(profile = PerceptionProfile.BASIC, groundContact = groundContact)
         val analysisConfig = AnalysisConfig()
@@ -356,6 +395,7 @@ class StartSceneAnalysisFailureTest {
             phoneGeometry = { phone },
             depthLane = depthLane,
             depthSwitch = DepthGeometrySwitch(initial = depthLane != null),
+            elapsedRealtimeNanos = elapsedRealtimeNanos,
         )
     }
 

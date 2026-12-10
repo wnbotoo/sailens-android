@@ -80,9 +80,16 @@ class GuidanceSystemAlertsInputTest {
             real.onFlowStarted(nowMs)
         }
 
-        override fun onResult(nowMs: Long, baseline: BaselineQualification, sequenceNumber: Long, receivedAtMs: Long?, speechReady: Boolean) {
+        override fun onResult(
+            nowMs: Long,
+            baseline: BaselineQualification,
+            sequenceNumber: Long,
+            receivedAtMs: Long?,
+            speechReady: Boolean,
+            capturedAtMs: Long?,
+        ) {
             inputs += SafetyInput.RESULT
-            real.onResult(nowMs, baseline, sequenceNumber, receivedAtMs, speechReady)
+            real.onResult(nowMs, baseline, sequenceNumber, receivedAtMs, speechReady, capturedAtMs)
         }
 
         override fun onFlowFailed(nowMs: Long, error: Throwable): SystemAlert? {

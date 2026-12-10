@@ -30,6 +30,7 @@
     <string name="status_clear_detail">No prompt does not mean the way is clear.</string>
     <string name="status_hold_confirming_title">Checking the view</string>
     <string name="status_hold_stopping_detail">Prompts are paused. Stop for now.</string>
+    <string name="status_stale_camera_frame">Camera image is too old</string>
     <string name="status_hold_recovering_detail">Prompts resume once the view is steady.</string>
     <string name="status_path_paused_detail">Obstacles are still announced.</string>
     <string name="status_speech_ready">Voice ready</string>
