@@ -119,6 +119,7 @@ internal class ViewModelMirror(
     safetyNoticeStore: SafetyNoticeStore = ConfirmedSafetyNotice,
     private val openWorld: (() -> LocalWorldOwner)? = null,
     private val eventsForDelivery: ((SceneResult, List<SceneEvent>) -> List<SceneEvent>)? = null,
+    private val elapsedRealtimeNanos: () -> Long = { clock() * 1_000_000L },
 ) {
     // SceneAnalysisViewModel.kt:119-128 (the diagnostics store's fields keep their defaults: diagnostics off)
     val uiState = MutableStateFlow(
@@ -432,7 +433,7 @@ internal class ViewModelMirror(
                 if (worldOwner === world) worldOwner = null
             }.collectLatest { result ->
                 observer.resultArrived(run, result)
-                val stale = result.isStaleAt(clock() * 1_000_000L)
+                val stale = result.isStaleAt(elapsedRealtimeNanos())
                 val currentResult = result.takeUnless { stale }
                 val baseline = if (stale) FrameFreshness.STALE_QUALIFICATION.baseline else result.qualification.baseline
                 if (!stale) frameCount++

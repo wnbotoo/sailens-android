@@ -816,6 +816,10 @@ Each is absent in traces written before it existed, which means "not recorded", 
   camera timestamp. `null` means its capture age was unavailable. Guidance skips analysis when the
   capture age exceeds 500 ms and checks again before offering a prompt. A result found stale is
   marked `stale_frame` in the safety state. Frames rejected at entry have no `frame` record.
+  The app log records the first rejection and reports `rejectedFrames` and `maxCaptureAgeMs`
+  when the series of rejections ends or the session stops. Both entries include
+  `elapsedMinusUptimeMs`, the sampled difference between elapsed realtime and uptime, for
+  comparison with the capture age after device suspend.
 - `receivedElapsedMs`: when the frame source received the frame, elapsed-realtime milliseconds: the
   time the safety state judges a result's freshness by after a stop (see `hold` below). The same value
   the safety state reads. Absent when the source did not record the receipt.

@@ -119,6 +119,8 @@ class SceneAnalysisViewModel(
     private val startGate: GuidanceStartGate? = null,
     /** The same monotonic clock Guidance stamps events with. */
     private val clock: () -> Long = SystemClock::elapsedRealtime,
+    /** The same elapsed-realtime clock as capture, at nanosecond resolution. */
+    private val elapsedRealtimeNanos: () -> Long = SystemClock::elapsedRealtimeNanos,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -453,7 +455,7 @@ class SceneAnalysisViewModel(
     private fun startSceneAnalysis() {
         frameCount = 0
         closeWorldOwner()
-        val owner = LocalWorldOwner.withoutAnalysisGrant(SystemClock::elapsedRealtimeNanos)
+        val owner = LocalWorldOwner.withoutAnalysisGrant(elapsedRealtimeNanos)
         worldOwner = owner
         runs.start {
             // Wait for ongoing resource release to complete (with timeout protection)
@@ -491,7 +493,7 @@ class SceneAnalysisViewModel(
                 owner.close()
                 if (worldOwner === owner) worldOwner = null
             }.collectLatest { result ->
-                val stale = result.isStaleAt(SystemClock.elapsedRealtimeNanos())
+                val stale = result.isStaleAt(elapsedRealtimeNanos())
                 val currentResult = result.takeUnless { stale }
                 val baseline = if (stale) FrameFreshness.STALE_QUALIFICATION.baseline else result.qualification.baseline
                 if (!stale) frameCount++

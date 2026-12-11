@@ -104,6 +104,7 @@ class StartSceneAnalysisUseCase(
     private val localWorldBuilder: LocalWorldModelBuilder? = null,
     private val pipelineTiming: PipelineTimingConfig? = null,
     private val elapsedRealtimeNanos: () -> Long = SystemClock::elapsedRealtimeNanos,
+    private val uptimeMillis: () -> Long = SystemClock::uptimeMillis,
 ) {
     /**
      * @param releaseFrame hands each frame back to its source once this pipeline is done reading
@@ -153,7 +154,8 @@ class StartSceneAnalysisUseCase(
         var lastRawObstacleDetectionCountOnRun: Int? = null
         var traceSessionStarted = false
         var consecutiveFrameFailures = 0
-        var rejectingStaleFrames = false
+        var rejectedStaleFrames = 0L
+        var maxRejectedCaptureAgeNanos = 0L
         val maskSnapshots = SegmentationMaskSnapshots()
         processFrameUseCase.reset()
         // Decided once per session, like the profile. The session is declared out here so that the finally
@@ -161,6 +163,23 @@ class StartSceneAnalysisUseCase(
         val depthEnabled = depthLane != null && depthFrames != null && depthSwitch.selected
         var depthSession: DepthSession? = null
         val latestBaseline = AtomicReference<BaselineQualification?>(null)
+
+        fun reportStaleFrameRejections() {
+            if (rejectedStaleFrames == 0L) return
+            runCatching {
+                logService.info(
+                    "Perception", "Stale camera frames rejected before analysis",
+                    mapOf(
+                        "sessionId" to sessionId,
+                        "rejectedFrames" to rejectedStaleFrames,
+                        "maxCaptureAgeMs" to maxRejectedCaptureAgeNanos / 1e6,
+                        "elapsedMinusUptimeMs" to elapsedMinusUptimeMs(),
+                    ),
+                )
+            }
+            rejectedStaleFrames = 0L
+            maxRejectedCaptureAgeNanos = 0L
+        }
 
         try {
         // The session owns the orientation sensors: started here, stopped in the finally below.
@@ -243,13 +262,22 @@ class StartSceneAnalysisUseCase(
                 if (FrameFreshness.isStale(captureAge)) {
                     val qualification = FrameFreshness.STALE_QUALIFICATION
                     latestBaseline.set(qualification.baseline)
-                    if (!rejectingStaleFrames) {
-                        logService.warning(
-                            "Perception", "Camera frame too old for analysis",
-                            mapOf("sequenceNumber" to frame.sequenceNumber, "captureAgeMs" to checkNotNull(captureAge) / 1e6),
-                        )
+                    val ageNanos = checkNotNull(captureAge)
+                    rejectedStaleFrames++
+                    maxRejectedCaptureAgeNanos = maxOf(maxRejectedCaptureAgeNanos, ageNanos)
+                    if (rejectedStaleFrames == 1L) {
+                        runCatching {
+                            logService.warning(
+                                "Perception", "Camera frame too old for analysis",
+                                mapOf(
+                                    "sessionId" to sessionId,
+                                    "sequenceNumber" to frame.sequenceNumber,
+                                    "captureAgeMs" to ageNanos / 1e6,
+                                    "elapsedMinusUptimeMs" to elapsedMinusUptimeMs(),
+                                ),
+                            )
+                        }
                     }
-                    rejectingStaleFrames = true
                     return@mapNotNullReleasing PipelineFrameResult(
                         SceneResult(
                             sequenceNumber = frame.sequenceNumber,
@@ -261,7 +289,7 @@ class StartSceneAnalysisUseCase(
                         ),
                     )
                 }
-                rejectingStaleFrames = false
+                reportStaleFrameRejections()
                 val pipelineStart = Timestamp.now()
                 val recording = regressionRecorder.isRecording
                 if (recording) regressionRecorder.beginFrame(frame)
@@ -655,6 +683,7 @@ class StartSceneAnalysisUseCase(
             logService.error("Navigation", "Error in navigation flow", error)
             throw error
         } finally {
+            reportStaleFrameRejections()
             // Before the trace closes, so the depth session's closing record lands in it (docs/geometry.md §6).
             depthSession?.let { checkNotNull(depthLane).stop(it) }
             orientationSource.stop()
@@ -668,6 +697,9 @@ class StartSceneAnalysisUseCase(
         // dispatcher，但推理之间的域分析、决策、FrameTrace 构造与 trace 编码原本会回到 Main。
         // 下沉到 Default 后，UI 更新仍留在收集端（ViewModel 的 collectLatest）。
     }.flowOn(Dispatchers.Default)
+
+    /** The suspend offset is logged for diagnosis alongside the age computed from the capture timestamp. */
+    private fun elapsedMinusUptimeMs(): Long = elapsedRealtimeNanos() / 1_000_000L - uptimeMillis()
 
     private suspend fun initializeObstacleProvider(
         provider: ObstacleProvider,

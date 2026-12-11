@@ -161,7 +161,11 @@ class MirrorOrderTest {
         override fun error(tag: String, message: String, throwable: Throwable?) = Unit
     }
 
-    private fun build(safetyNoticeStore: SafetyNoticeStore = ConfirmedSafetyNotice, resultSeams: MirrorSeams = seams) {
+    private fun build(
+        safetyNoticeStore: SafetyNoticeStore = ConfirmedSafetyNotice,
+        resultSeams: MirrorSeams = seams,
+        elapsedRealtimeNanos: () -> Long = { now * 1_000_000L },
+    ) {
         mirror = ViewModelMirror(
             frames = { emptyFlow() },
             depthFrames = { emptyFlow() },
@@ -209,6 +213,7 @@ class MirrorOrderTest {
             observer = observer,
             seams = resultSeams,
             safetyNoticeStore = safetyNoticeStore,
+            elapsedRealtimeNanos = elapsedRealtimeNanos,
         )
     }
 
@@ -372,7 +377,7 @@ class MirrorOrderTest {
 
     @Test
     fun `results that arrive too late pause delivery and the releasing result can speak`() {
-        build(resultSeams = SessionSimulator.RealSeams)
+        build(resultSeams = SessionSimulator.RealSeams, elapsedRealtimeNanos = { now * 1_000_000L + 1 })
         drained()
         mirror.toggleAnalysis()
         drained()
@@ -398,7 +403,7 @@ class MirrorOrderTest {
         }
 
         assertTrue("a fresh result speaks", "speech.speak" in frame(1_000, 950))
-        assertFalse("a late result with a new receipt is dropped", "speech.speak" in frame(1_500, 999))
+        assertFalse("a result at 500 ms plus one nanosecond is dropped", "speech.speak" in frame(1_500, 1_000))
         assertEquals(StatusTitle.HeldStaleFrame, ui.statusCardContent().title)
         assertEquals(PromptRevokeReasons.SAFETY_HOLD, promptOutcomes.last().revokeReason)
         val whileHeld = listOf(

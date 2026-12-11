@@ -652,6 +652,8 @@ bbox 接地带（det∩sem 交叉验证）从 sem 可行走区抠除后的占比
 - `capabilities`：各可选输入（`orientation`、`camera_geometry`、`ground_contact_distance`、`depth_geometry`）的状况，各有 `status`（`not_configured` / `available` / `degraded` / `unavailable`）和 `issues`。只进 trace，不属于资格。
 - `receiptToDecisionMs`：从帧源收到这一帧到做出决策，两者都是 elapsed realtime。不含曝光到接收的那一段，不是完整帧龄。帧源没记录接收时间时没有这个字段。
 - `captureAgeAtAnalysisMs` 记录采用已确认 `REALTIME` 相机戳的帧从曝光到进入分析的时间。`null` 表示无法取得可比较的捕获年龄。超过 500 ms 时跳过分析，输出前再查一次。安全状态用 `stale_frame` 记录过期。入口处拒绝的帧没有 `frame` 记录。
+  应用日志记录每段连续拒帧的第一帧，并在该段结束或会话停止时汇总 `rejectedFrames` 和 `maxCaptureAgeMs`。
+  两条日志都记录 elapsed realtime 与 uptime 的采样差值 `elapsedMinusUptimeMs`，供设备唤醒后与帧龄对照。
 - `receivedElapsedMs`：帧源收到这一帧的时刻，elapsed realtime 毫秒：停止之后，安全状态按它判断一个结果是否新鲜（见下面的 `hold`），和安全状态读到的是同一个值。帧源没记录接收时间时没有这个字段。
 
 ### `guidance_alert`
