@@ -1,9 +1,13 @@
 package com.sailens.output
 
+import android.content.Context
+import android.content.ContextWrapper
 import android.media.AudioAttributes
 import android.os.VibrationAttributes
 import android.os.VibratorManager
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -25,6 +29,28 @@ class HapticPlayerTest {
     @Before
     fun enableMotor() {
         motor.setHasVibrator(true)
+    }
+
+    @Test
+    @Config(sdk = [33])
+    fun missingVibratorServiceMeansNoVibrator() {
+        val withoutVibratorService = object : ContextWrapper(context) {
+            override fun getSystemService(name: String): Any? =
+                if (name == Context.VIBRATOR_MANAGER_SERVICE) null else super.getSystemService(name)
+        }
+        assertFalse(HapticPlayer(withoutVibratorService).hasVibrator())
+    }
+
+    @Test
+    @Config(sdk = [33])
+    fun capabilityReadsMotorPresenceWithoutVibratingOrRequiringAmplitudeControl() {
+        motor.setHasVibrator(false)
+        assertFalse(player.hasVibrator())
+        motor.setHasVibrator(true)
+        motor.setHasAmplitudeControl(false)
+        assertTrue(player.hasVibrator())
+        assertNull(motor.vibrationAttributesFromLastVibration)
+        assertTrue(player.play(timings, 128))
     }
 
     @Test

@@ -155,7 +155,7 @@ automated tests of the code that gives it.
 | Analysis failed: 30 frames in a row, or the models could not load | "Guidance stopped: analysis failed. Do not rely on it until restarted." | The interruption vibration, whatever the vibration setting | All other output stops first; the session ends and shows an error. If frames fail slowly, "not responding" can come first | In tests |
 | App in the background or screen off | Sailens tries to say "Guidance interrupted" | Three extra-long vibrations if the phone allows them | See [Screen off and background](#screen-off-and-background) | Vibration tested on SM8850 with a bench app |
 | The phone's own speech engine stops working, while you rely on it | Nothing: it cannot speak | One "no speech" vibration (short, short, extra long) per outage, whatever the vibration setting | Prompts are given by vibration if navigation vibration is on; if it is off, they are not given at all. "Can't see" alerts fall back to their vibration | In tests |
-| The phone has no vibration motor | — | Nothing: no vibration is felt, and nothing says so | — | Not checked |
+| Voice alerts are off and the device cannot vibrate when you try to start Guidance | The screen reader can read the dialog | — | Guidance stays off. The dialog offers to open Settings so you can turn on Voice alerts and then start Guidance yourself | In tests |
 | Earphones disconnected, or speech goes somewhere you cannot hear | — | — | Nothing notices it | Not checked |
 
 - **No new prompts** means that nothing new about the scene is given while the alert holds, nor until the pictures

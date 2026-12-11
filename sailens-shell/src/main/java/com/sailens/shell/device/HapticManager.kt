@@ -33,6 +33,8 @@ class HapticManager(context: Context) {
     )
     private val motorFree: Runnable = Runnable { motorWait.onDue() }
 
+    internal fun hasVibrator(): Boolean = player.hasVibrator()
+
     /**
      * Plays the rhythm for [event], unless a pattern of equal or higher priority is still playing.
      * A new pattern cancels the one in progress, so without this a MEDIUM rhythm would cut a

@@ -23,6 +23,10 @@
     <string name="error_analysis_start_failed">Unable to start analysis. This device may not meet the requirements for real-time analysis.</string>
     <string name="status_starting_title">Starting guidance</string>
     <string name="status_idle_title">Guidance is off</string>
+    <string name="guidance_start_feedback_title">Guidance didn’t start</string>
+    <string name="guidance_start_feedback_body">Voice alerts are off, and this device can’t vibrate. Turn on Voice alerts in Settings, then try again.</string>
+    <string name="guidance_start_feedback_open_settings">Open settings</string>
+    <string name="guidance_start_feedback_close">Close</string>
     <string name="status_clear_title">No new guidance right now</string>
     <string name="status_starting_detail">Preparing guidance.</string>
     <string name="status_idle_detail">Start when ready.</string>

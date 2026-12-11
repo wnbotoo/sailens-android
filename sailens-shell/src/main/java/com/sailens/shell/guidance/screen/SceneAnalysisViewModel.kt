@@ -141,6 +141,8 @@ class SceneAnalysisViewModel(
     /** Shown instead of a start until the person confirms it; Guidance is not running while it shows. */
     private val safetyNotice = SafetyNoticeGate(safetyNoticeStore)
     val isSafetyNoticeShown: StateFlow<Boolean> = safetyNotice.isShown
+    private val _isStartFeedbackBlocked = MutableStateFlow(false)
+    internal val isStartFeedbackBlocked: StateFlow<Boolean> = _isStartFeedbackBlocked.asStateFlow()
 
     /** The processors are reset only after a stopped run's last frame is done; see [GuidanceRunSequencer]. */
     private val runs = GuidanceRunSequencer(viewModelScope) { stopSceneAnalysisUseCase() }
@@ -354,26 +356,43 @@ class SceneAnalysisViewModel(
     )
 
     fun toggleAnalysis() {
-        when (val action = guidanceToggleAction(_uiState.value.isRunning, startGate, safetyNotice.isConfirmed)) {
+        if (!_uiState.value.isRunning && (_isStartFeedbackBlocked.value || safetyNotice.isShown.value)) return
+        handleGuidanceToggle(confirmingSafetyNotice = false)
+    }
+
+    private fun handleGuidanceToggle(confirmingSafetyNotice: Boolean) {
+        val action = guidanceToggleAction(
+            isRunning = _uiState.value.isRunning,
+            startGate = startGate,
+            speechEnabled = { guidanceSettingsStore.settings.value.speechEnabled },
+            hasVibrator = hapticManager::hasVibrator,
+            safetyNoticeConfirmed = { confirmingSafetyNotice || safetyNotice.isConfirmed },
+        )
+        if (confirmingSafetyNotice && action != GuidanceToggleAction.Start) safetyNotice.dismiss()
+        when (action) {
             GuidanceToggleAction.Stop -> stopSceneAnalysis()
             GuidanceToggleAction.Start -> {
+                if (confirmingSafetyNotice) safetyNotice.confirm()
                 _uiState.startRequested { alerts.onStartRequested() }
                 startSceneAnalysis()
             }
             is GuidanceToggleAction.Refuse ->
                 viewModelScope.launch { _uiEffect.emit(SceneAnalysisUiEffect.ShowToast(action.reason)) }
+            GuidanceToggleAction.NoFeedback -> _isStartFeedbackBlocked.value = true
             GuidanceToggleAction.ShowSafetyNotice -> safetyNotice.show()
         }
     }
 
     /**
-     * The safety notice's button: the notice is confirmed, and the start it stood in front of goes
-     * ahead through the same decision as the start control, so a bound gate is asked again. Never a
-     * stop: a press arriving while Guidance already runs starts nothing.
+     * Recheck the start before recording the confirmation. Only a press on the open notice counts.
      */
     fun confirmSafetyNotice() {
-        if (safetyNotice.confirm() && !_uiState.value.isRunning) toggleAnalysis()
+        if (safetyNotice.isShown.value && !_uiState.value.isRunning) {
+            handleGuidanceToggle(confirmingSafetyNotice = true)
+        }
     }
+
+    internal fun dismissStartFeedback(): Boolean = _isStartFeedbackBlocked.compareAndSet(true, false)
 
     /** Back, or a tap outside the safety notice: nothing is recorded, and Guidance does not start. */
     fun dismissSafetyNotice() {
