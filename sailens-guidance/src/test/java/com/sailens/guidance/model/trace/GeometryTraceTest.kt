@@ -62,8 +62,9 @@ class GeometryTraceTest {
         val withGeometry = """{$common,"geometryQuality":"degraded","geometryIssues":["stale_gravity"],""" +
             """"geometryTimeBasis":"camera_realtime","gravityAgeMs":140.5,"pitchDownDeg":22.5,"rollDeg":-3.0,""" +
             """"intrinsicsSource":"calibration","focalPx":899.25,"headingDeg":12.0,"yawRateDegPerS":4.5,""" +
-            """"orientationQuality":"ok"}"""
-        val (recent, old) = TraceReplayParser.parse(listOf(withGeometry, "{$common}")).frames
+            """"orientationQuality":"ok","captureAgeAtAnalysisMs":84.5}"""
+        val unavailable = """{$common,"captureAgeAtAnalysisMs":null}"""
+        val (recent, withoutAge, old) = TraceReplayParser.parse(listOf(withGeometry, unavailable, "{$common}")).frames
 
         assertEquals("degraded", recent.geometryQuality)
         assertEquals(listOf("stale_gravity"), recent.geometryIssues)
@@ -73,6 +74,8 @@ class GeometryTraceTest {
         assertEquals(899.25, recent.focalPx!!, 0.0)
         assertEquals(12.0, recent.headingDeg!!, 0.0)
         assertEquals("ok", recent.orientationQuality)
+        assertEquals(84.5, recent.captureAgeAtAnalysisMs!!, 0.0)
+        assertNull(withoutAge.captureAgeAtAnalysisMs)
 
         assertEquals("none", old.geometryQuality)
         assertEquals("none", old.geometryTimeBasis)
@@ -80,5 +83,6 @@ class GeometryTraceTest {
         assertEquals("none", old.orientationQuality)
         assertNull(old.pitchDownDeg)
         assertNull(old.headingDeg)
+        assertNull(old.captureAgeAtAnalysisMs)
     }
 }

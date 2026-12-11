@@ -200,6 +200,25 @@ class GuidanceOutputProtocolTest {
     }
 
     @Test
+    fun `a result that expires before delivery revokes its candidate and cannot report or clear a vision fault`() {
+        val faultEvent = event().copy(category = EventCategory.SENSOR_QUALITY, messageKey = SceneEventMessageKeys.CAMERA_BLOCKED)
+        protocol.onFrame(listOf(faultEvent), 1, VisionFaults(FrameQuality.OBSTRUCTED), staleFrame = true)
+        protocol.onFrame(listOf(event()), 2, VisionFaults.NONE, staleFrame = true)
+
+        assertEquals(listOf("revoke", "revoke"), calls)
+        assertEquals(0, visionFaultReads)
+        assertEquals(0, descriptionAsks)
+        assertTrue(reached.isEmpty())
+        assertEquals(listOf(PromptRevokeReasons.SAFETY_HOLD, PromptRevokeReasons.SAFETY_HOLD), revokeReasons)
+        assertEquals(revokeReasons, outcomes.map { it.revokeReason })
+        assertEquals(listOf(1L, 2L), outcomes.map { it.sourceSequenceNumber })
+
+        protocol.onFrame(listOf(event()), 3, VisionFaults.NONE)
+        assertEquals(3L, outcomes.last().sourceSequenceNumber)
+        assertTrue(outcomes.last().deliveredAt != null)
+    }
+
+    @Test
     fun `off, a prompt is confirmed when taken and nobody asks what became of it`() {
         protocol.onFrame(listOf(event()), 1, VisionFaults.NONE)
         assertEquals(null, onOutcome)

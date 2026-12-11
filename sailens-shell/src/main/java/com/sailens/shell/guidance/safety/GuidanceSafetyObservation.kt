@@ -24,6 +24,7 @@ import com.sailens.shell.device.GuidanceHaptic
  *
  * @param stallCondition the stall detector's condition, for the state.
  * @param stallAlarmDue the stall detector's alarm test, for the stall alarm.
+ * @param onResultAvailable resets the stall detector on the monitor's eligible result inputs.
  * @param recordState the trace's `safety_state` record.
  * @param recordAlert the trace's `guidance_alert` record.
  * @param publishState the state for the UI, and what the card shows of a hold, on each change of either.
@@ -33,6 +34,7 @@ import com.sailens.shell.device.GuidanceHaptic
 internal class GuidanceSafetyObservation(
     stallCondition: (nowMs: Long) -> StallCondition,
     stallAlarmDue: (nowMs: Long) -> Boolean,
+    onResultAvailable: (nowMs: Long) -> Unit,
     nowMs: Long,
     initialOutput: OutputFacts,
     private val recordState: (SafetyStateTrace) -> Unit,
@@ -51,8 +53,9 @@ internal class GuidanceSafetyObservation(
     /** Between [startOfSession] and [endOfSession]: only then is a call timed. */
     private var inSession = false
 
-    val monitor: SafetyMonitor =
-        wrapMonitor(GuidanceSafetyMonitor(stallCondition, stallAlarmDue, nowMs, initialOutput, onChange = ::changed))
+    val monitor: SafetyMonitor = wrapMonitor(
+        GuidanceSafetyMonitor(stallCondition, stallAlarmDue, nowMs, initialOutput, onResultAvailable, onChange = ::changed),
+    )
 
     private var published: Pair<GuidanceSafetyState, PromptHoldView?> = monitor.state to monitor.axes.holdView
 

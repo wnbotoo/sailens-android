@@ -2,6 +2,7 @@ package com.sailens.shell.guidance.safety
 
 import com.sailens.guidance.safety.BaselineQualification
 import com.sailens.guidance.safety.DegradeReason
+import com.sailens.guidance.safety.FrameFreshness
 import com.sailens.guidance.safety.PromptHold
 import com.sailens.guidance.safety.UnqualifiedReason
 import com.sailens.output.SpeechEngineState
@@ -55,6 +56,7 @@ class GuidanceSafetyHoldTest {
                         when (hold.cause) {
                             HoldCause.CAMERA_OBSTRUCTED -> GuidanceSafetyState.StopRequired(StopReason.CAMERA_OBSTRUCTED)
                             HoldCause.TOO_DARK -> GuidanceSafetyState.StopRequired(StopReason.TOO_DARK)
+                            HoldCause.STALE_FRAME -> GuidanceSafetyState.StopRequired(StopReason.STALE_FRAME)
                             HoldCause.STARTUP_STALLED -> GuidanceSafetyState.StopRequired(StopReason.STARTUP_STALLED)
                             HoldCause.PERCEPTION_STALLED -> GuidanceSafetyState.StopRequired(StopReason.PERCEPTION_STALLED)
                             HoldCause.LIFECYCLE -> GuidanceSafetyState.Initializing
@@ -67,7 +69,7 @@ class GuidanceSafetyHoldTest {
                 }
             }
         }
-        assertEquals(2 * 2 * 3 * 5 * 2 * 15, checked)
+        assertEquals(2 * 2 * 3 * judgements.size * 2 * (holds.size - 1), checked)
     }
 
     @Test
@@ -97,7 +99,14 @@ class GuidanceSafetyHoldTest {
     private inner class Session {
         val detector = GuidanceStallDetector()
         val changes = mutableListOf<GuidanceSafetySnapshot>()
-        val monitor = GuidanceSafetyMonitor(detector::condition, detector::alarmDue, nowMs = 0L, initialOutput = ready, onChange = { changes += it })
+        val monitor = GuidanceSafetyMonitor(
+            detector::condition,
+            detector::alarmDue,
+            nowMs = 0L,
+            initialOutput = ready,
+            onResultAvailable = detector::onResult,
+            onChange = { changes += it },
+        )
         var running = false
         var watching = false
         var interrupted = false
@@ -113,9 +122,13 @@ class GuidanceSafetyHoldTest {
         }
 
         /** A result at [now], its frame received at [receivedAtMs] (default: as it arrives). */
-        fun result(now: Long, baseline: BaselineQualification = BaselineQualification.Qualified, receivedAtMs: Long? = now) {
-            detector.onResult(now)
-            monitor.onResult(now, baseline, ++frame, receivedAtMs, true)
+        fun result(
+            now: Long,
+            baseline: BaselineQualification = BaselineQualification.Qualified,
+            receivedAtMs: Long? = now,
+            capturedAtMs: Long? = null,
+        ) {
+            monitor.onResult(now, baseline, ++frame, receivedAtMs, true, capturedAtMs)
         }
 
         fun poll(now: Long) = monitor.poll(now)
@@ -147,6 +160,64 @@ class GuidanceSafetyHoldTest {
         }
 
         val hold get() = monitor.axes.hold
+    }
+
+    @Test
+    fun `a stale stream holds and only verified captures after the stop count towards recovery`() {
+        val session = Session()
+        val stale = FrameFreshness.STALE_QUALIFICATION.baseline
+        session.start(0)
+        session.result(900, capturedAtMs = 850)
+        session.result(1_000, stale, capturedAtMs = 499)
+        assertEquals(GuidanceSafetyState.StopRequired(StopReason.STALE_FRAME), session.monitor.state)
+        assertTrue(session.monitor.beganStop)
+        assertEquals(0, session.hold?.fresh)
+
+        // Results keep arriving with good receipt stamps but old captures.
+        session.result(1_200, stale, capturedAtMs = 699)
+        session.result(1_400, stale, capturedAtMs = 899)
+        assertEquals(1_000L, session.hold?.sinceMs)
+        assertEquals(0, session.hold?.fresh)
+
+        session.result(1_450, capturedAtMs = null)
+        session.result(1_460, receivedAtMs = null, capturedAtMs = 1_415)
+        session.result(1_470, capturedAtMs = 980)
+        assertEquals(0, session.hold?.fresh)
+
+        session.result(1_500, capturedAtMs = 1_450)
+        session.result(1_750, capturedAtMs = 1_700)
+        session.result(1_999, capturedAtMs = 1_950)
+        assertEquals(3, session.hold?.fresh)
+        assertEquals(499L, session.hold?.freshSpanMs)
+        assertEquals(GuidanceSafetyState.StopRequired(StopReason.STALE_FRAME), session.monitor.state)
+
+        session.result(2_000, capturedAtMs = 1_951)
+        assertEquals(GuidanceSafetyState.Guiding, session.monitor.state)
+        assertNull(session.hold)
+        val release = checkNotNull(session.changes.last().release)
+        assertEquals(HoldCause.STALE_FRAME, release.cause)
+        assertEquals(500L, release.freshSpanMs)
+        assertEquals(0, release.receiptFallbacks)
+    }
+
+    @Test
+    fun `a stall during a stale-frame hold still requires capture time for recovery`() {
+        val session = Session()
+        session.start(0)
+        session.result(1_000, capturedAtMs = 950)
+        session.result(1_100, FrameFreshness.STALE_QUALIFICATION.baseline, capturedAtMs = 599)
+        session.poll(3_500)
+        assertEquals(HoldCause.PERCEPTION_STALLED, session.hold?.cause)
+
+        session.result(3_600)
+        session.result(3_900)
+        session.result(4_200)
+        assertEquals(0, session.hold?.fresh)
+        session.result(4_300, capturedAtMs = 4_250)
+        session.result(4_600, capturedAtMs = 4_550)
+        session.result(4_800, capturedAtMs = 4_750)
+        assertEquals(GuidanceSafetyState.Guiding, session.monitor.state)
+        assertNull(session.hold)
     }
 
     @Test

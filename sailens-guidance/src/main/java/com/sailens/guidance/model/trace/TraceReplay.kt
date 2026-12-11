@@ -447,6 +447,7 @@ object TraceReplayParser {
         },
         receiptToDecisionMs = entry.optionalDouble("receiptToDecisionMs"),
         receivedElapsedMs = entry.optionalLong("receivedElapsedMs"),
+        captureAgeAtAnalysisMs = entry.optionalDouble("captureAgeAtAnalysisMs"),
         depthRunId = entry.optionalLong("depthRunId"),
         depthAgeMs = entry.optionalLong("depthAgeMs"),
     )

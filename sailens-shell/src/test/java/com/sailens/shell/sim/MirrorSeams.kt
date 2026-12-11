@@ -72,7 +72,7 @@ internal interface MirrorAlerts {
     fun onStallWatchStarted()
     fun onStallWatchStopped()
     fun onFlowStarted()
-    fun onResult(baseline: BaselineQualification, sequenceNumber: Long, receivedAtMs: Long?)
+    fun onResult(baseline: BaselineQualification, sequenceNumber: Long, receivedAtMs: Long?, capturedAtMs: Long?)
     fun onFlowFailed(error: Throwable)
     fun onStopped()
     fun endOfSession()
@@ -88,7 +88,7 @@ internal interface MirrorAlerts {
 /** `GuidanceOutputWiring` as the view model uses it: its stop, and its protocol's four entries. */
 internal interface MirrorOutput {
     fun stop(beforeOutputsStop: () -> Unit)
-    fun onFrame(events: List<SceneEvent>, sequenceNumber: Long, visionFaults: VisionFaults, holdOrdinary: Boolean)
+    fun onFrame(events: List<SceneEvent>, sequenceNumber: Long, visionFaults: VisionFaults, holdOrdinary: Boolean, staleFrame: Boolean)
     fun holdBegan()
     fun settingsChanged()
     fun reset()

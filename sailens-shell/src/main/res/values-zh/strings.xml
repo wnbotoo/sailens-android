@@ -30,6 +30,7 @@
     <string name="status_clear_detail">没有提示不等于前方能走。</string>
     <string name="status_hold_confirming_title">正在确认画面</string>
     <string name="status_hold_stopping_detail">提示已暂停，请先停下。</string>
+    <string name="status_stale_camera_frame">相机画面已过期</string>
     <string name="status_hold_recovering_detail">画面稳定后恢复提示。</string>
     <string name="status_path_paused_detail">障碍物照常提示。</string>
     <string name="status_speech_ready">语音就绪</string>

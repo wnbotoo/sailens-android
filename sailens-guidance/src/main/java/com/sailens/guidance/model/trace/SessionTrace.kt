@@ -163,6 +163,8 @@ data class FrameTrace(
     /** The depth run this frame's snapshot came from, and its age by frame time; null without a depth observation. */
     val depthRunId: Long? = null,
     val depthAgeMs: Long? = null,
+    /** Capture age at analysis entry, in milliseconds. Null when capture time cannot be compared. */
+    val captureAgeAtAnalysisMs: Double? = null,
 )
 
 /** One optional input's status ("not_configured" / "available" / "degraded" / "unavailable") and issues, lower case. */
@@ -593,11 +595,12 @@ object SafetyTraceNames {
     object HoldCauses {
         const val CAMERA_OBSTRUCTED = "camera_obstructed"
         const val TOO_DARK = "too_dark"
+        const val STALE_FRAME = "stale_frame"
         const val STARTUP_STALLED = "startup_stalled"
         const val PERCEPTION_STALLED = "perception_stalled"
         const val LIFECYCLE = "lifecycle"
 
-        val all: Set<String> = setOf(CAMERA_OBSTRUCTED, TOO_DARK, STARTUP_STALLED, PERCEPTION_STALLED, LIFECYCLE)
+        val all: Set<String> = setOf(CAMERA_OBSTRUCTED, TOO_DARK, STALE_FRAME, STARTUP_STALLED, PERCEPTION_STALLED, LIFECYCLE)
     }
 
     /** The qualification levels, as frames write them. */

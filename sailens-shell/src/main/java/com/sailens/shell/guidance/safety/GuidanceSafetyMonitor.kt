@@ -2,6 +2,7 @@ package com.sailens.shell.guidance.safety
 
 import com.sailens.guidance.safety.BaselineQualification
 import com.sailens.guidance.safety.PromptHold
+import com.sailens.guidance.safety.isStaleFrame
 import com.sailens.guidance.usecase.scene.GuidancePipelineFailedException
 import com.sailens.output.SpeechEngineState
 
@@ -60,8 +61,15 @@ internal interface SafetyMonitor {
     fun onStallWatchStarted(nowMs: Long)
     fun onFlowStarted(nowMs: Long)
 
-    /** [sequenceNumber] is the result's frame, [receivedAtMs] when its source received it (null: not recorded). */
-    fun onResult(nowMs: Long, baseline: BaselineQualification, sequenceNumber: Long, receivedAtMs: Long?, speechReady: Boolean)
+    /** [sequenceNumber] is the frame; [receivedAtMs] and [capturedAtMs] are verified elapsed times when available. */
+    fun onResult(
+        nowMs: Long,
+        baseline: BaselineQualification,
+        sequenceNumber: Long,
+        receivedAtMs: Long?,
+        speechReady: Boolean,
+        capturedAtMs: Long? = null,
+    )
 
     /** Always [SystemAlert.FAILED]. */
     fun onFlowFailed(nowMs: Long, error: Throwable): SystemAlert?
@@ -97,12 +105,14 @@ internal interface SafetyMonitor {
  *
  * @param stallCondition the stall detector's condition at a time: whether its limit has passed, nothing more.
  * @param stallAlarmDue the stall detector's alarm test at a time: its condition, then its repeat, which it records.
+ * @param onResultAvailable resets the stall timer before deriving the state for a result with sufficient freshness.
  */
 internal class GuidanceSafetyMonitor(
     private val stallCondition: (nowMs: Long) -> StallCondition,
     private val stallAlarmDue: (nowMs: Long) -> Boolean,
     nowMs: Long,
     initialOutput: OutputFacts,
+    private val onResultAvailable: (nowMs: Long) -> Unit,
     private val onChange: (GuidanceSafetySnapshot) -> Unit = {},
 ) : SafetyMonitor {
     private var phase = GuidanceRunPhase.NOT_STARTED
@@ -120,6 +130,7 @@ internal class GuidanceSafetyMonitor(
 
     /** Ordinary prompts held after a stop; kept only while the session runs. */
     private val promptHold = PromptHold<HoldCause>()
+    private var recoveryNeedsCaptureTime = false
 
     override var axes: GuidanceSafetyAxes = axesAt(nowMs)
         private set
@@ -147,9 +158,29 @@ internal class GuidanceSafetyMonitor(
         failure = null
     }
 
-    /** A result reached the view model, after the stall detector heard of it. */
-    override fun onResult(nowMs: Long, baseline: BaselineQualification, sequenceNumber: Long, receivedAtMs: Long?, speechReady: Boolean) {
-        val usable = if (baseline is BaselineQualification.Unqualified) null else PromptHold.Result(sequenceNumber, receivedAtMs)
+    /** A result reached the view model. A stale result leaves the stall timer running. */
+    override fun onResult(
+        nowMs: Long,
+        baseline: BaselineQualification,
+        sequenceNumber: Long,
+        receivedAtMs: Long?,
+        speechReady: Boolean,
+        capturedAtMs: Long?,
+    ) {
+        val holdSinceMs = promptHold.held?.sinceMs
+        val capturedBeforeStop = holdSinceMs != null && capturedAtMs != null && capturedAtMs <= holdSinceMs
+        val stale = baseline.isStaleFrame
+        // Clock evidence is required until the hold ends, even if a different fault takes priority.
+        if (stale) recoveryNeedsCaptureTime = true
+        val hasRequiredTiming = !recoveryNeedsCaptureTime ||
+            (capturedAtMs != null && receivedAtMs != null && !capturedBeforeStop &&
+                (holdSinceMs == null || receivedAtMs > holdSinceMs))
+        if (!stale && hasRequiredTiming) onResultAvailable(nowMs)
+        val usable = if (baseline is BaselineQualification.Unqualified || capturedBeforeStop || !hasRequiredTiming) {
+            null
+        } else {
+            PromptHold.Result(sequenceNumber, receivedAtMs)
+        }
         update(nowMs, SafetyInput.RESULT, usable) {
             if (phase == GuidanceRunPhase.AWAITING_FIRST_RESULT) phase = GuidanceRunPhase.RUNNING
             judgement = baseline
@@ -232,6 +263,7 @@ internal class GuidanceSafetyMonitor(
         change()
         val facts = axesAt(nowMs)
         val step = if (facts.phase.isRunning) promptHold.step(nowMs, facts.stopCause(), result) else PromptHold.Change.None.also { promptHold.clear() }
+        if (promptHold.held == null) recoveryNeedsCaptureTime = false
         beganStop = step is PromptHold.Change.StopBegan
         val release = (step as? PromptHold.Change.Released)?.release
         val next = facts.copy(hold = promptHold.held)

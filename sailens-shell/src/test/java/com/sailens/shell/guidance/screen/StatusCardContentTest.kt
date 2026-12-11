@@ -125,6 +125,14 @@ class StatusCardContentTest {
                 StatusTitle.HeldFault(SceneEventMessageKeys.LOW_LIGHT), StatusDetail.HOLD_STOPPING, StatusLabel.PAUSED, true,
             ),
             row(
+                "stale camera frame", card(safety = GuidanceSafetyState.StopRequired(StopReason.STALE_FRAME), hold = PromptHoldView(HoldCause.STALE_FRAME, stopping = true)),
+                StatusTitle.HeldStaleFrame, StatusDetail.HOLD_STOPPING, StatusLabel.PAUSED, true,
+            ),
+            row(
+                "fresh frames returning after staleness", card(safety = GuidanceSafetyState.StopRequired(StopReason.STALE_FRAME), hold = PromptHoldView(HoldCause.STALE_FRAME, stopping = false)),
+                StatusTitle.Confirming, StatusDetail.HOLD_RECOVERING, StatusLabel.PAUSED, true,
+            ),
+            row(
                 "no first result in time", card(safety = GuidanceSafetyState.StopRequired(StopReason.STARTUP_STALLED), hold = PromptHoldView(HoldCause.STARTUP_STALLED, stopping = true)),
                 StatusTitle.HeldStall, StatusDetail.HOLD_STOPPING, StatusLabel.PAUSED, true,
             ),

@@ -12,9 +12,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The monitor through whole sessions, fed the way the view model feeds it: the stall detector first where the view
- * model updates it first, then the monitor. Each step checks the axes, the state, the change it reported, and the
- * alert the input called for.
+ * The monitor through whole sessions, with the same inputs and stall detector as the view model. Each step checks
+ * the axes, state, reported change and any alert the input called for.
  */
 class GuidanceSafetyMonitorTest {
 
@@ -29,6 +28,7 @@ class GuidanceSafetyMonitorTest {
             detector::alarmDue,
             nowMs = 0L,
             initialOutput = initialOutput,
+            onResultAvailable = detector::onResult,
             onChange = { changes += it },
         )
         private var watching = false
@@ -51,7 +51,6 @@ class GuidanceSafetyMonitorTest {
 
         /** A result at [now], its frame received [lagMs] before. */
         fun result(now: Long, baseline: BaselineQualification = BaselineQualification.Qualified, ready: Boolean = true, lagMs: Long = 0) {
-            detector.onResult(now)
             monitor.onResult(now, baseline, ++frame, now - lagMs, ready)
         }
 
@@ -408,7 +407,7 @@ class GuidanceSafetyMonitorTest {
     // Own speech being unavailable is told once per outage. Each case below is one the rule had while it stood on its
     // own in the screen, kept input for input: the engine's state, speech on or off, the screen reader on or off.
 
-    private val speechRule = GuidanceSafetyMonitor({ StallCondition.NONE }, { false }, nowMs = 0L, initialOutput = output)
+    private val speechRule = GuidanceSafetyMonitor({ StallCondition.NONE }, { false }, nowMs = 0L, initialOutput = output, onResultAvailable = {})
 
     private fun alertDue(
         state: SpeechEngineState,

@@ -71,6 +71,7 @@ internal val HoldCause.traceName: String
     get() = when (this) {
         HoldCause.CAMERA_OBSTRUCTED -> SafetyTraceNames.HoldCauses.CAMERA_OBSTRUCTED
         HoldCause.TOO_DARK -> SafetyTraceNames.HoldCauses.TOO_DARK
+        HoldCause.STALE_FRAME -> SafetyTraceNames.HoldCauses.STALE_FRAME
         HoldCause.STARTUP_STALLED -> SafetyTraceNames.HoldCauses.STARTUP_STALLED
         HoldCause.PERCEPTION_STALLED -> SafetyTraceNames.HoldCauses.PERCEPTION_STALLED
         HoldCause.LIFECYCLE -> SafetyTraceNames.HoldCauses.LIFECYCLE

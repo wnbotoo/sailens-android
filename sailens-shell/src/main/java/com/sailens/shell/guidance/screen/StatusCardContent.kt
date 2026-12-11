@@ -29,6 +29,8 @@ internal sealed interface StatusTitle {
     /** A stop holds because Guidance stalled: the stall notice's sentence. */
     data object HeldStall : StatusTitle
 
+    data object HeldStaleFrame : StatusTitle
+
     /** The stop's cause has gone and fresh results are awaited. */
     data object Confirming : StatusTitle
 
@@ -155,6 +157,7 @@ internal fun SceneAnalysisUiState.statusCardContent(): StatusCardContent = statu
 private fun PromptHoldView.title(): StatusTitle = if (!stopping) StatusTitle.Confirming else when (cause) {
     HoldCause.CAMERA_OBSTRUCTED -> StatusTitle.HeldFault(SceneEventMessageKeys.CAMERA_BLOCKED)
     HoldCause.TOO_DARK -> StatusTitle.HeldFault(SceneEventMessageKeys.LOW_LIGHT)
+    HoldCause.STALE_FRAME -> StatusTitle.HeldStaleFrame
     HoldCause.STARTUP_STALLED, HoldCause.PERCEPTION_STALLED -> StatusTitle.HeldStall
     // The interruption has its own tier above; once the app is back, the hold waits for fresh results.
     HoldCause.LIFECYCLE -> StatusTitle.Confirming

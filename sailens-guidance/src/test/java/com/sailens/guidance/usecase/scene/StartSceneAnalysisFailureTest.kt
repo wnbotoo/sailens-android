@@ -15,6 +15,7 @@ import com.sailens.guidance.model.common.DistanceLevel
 import com.sailens.guidance.model.common.PerceptionProfile
 import com.sailens.guidance.motion.NoOrientationSource
 import com.sailens.guidance.motion.OrientationSource
+import com.sailens.guidance.model.analysis.FrameQuality
 import com.sailens.guidance.model.perception.ObstacleModelOutput
 import com.sailens.guidance.model.perception.SegmentationMask
 import com.sailens.guidance.model.perception.SegmentationOutput
@@ -55,6 +56,9 @@ import com.sailens.guidance.model.trace.SessionTraceSummary
 import com.sailens.runtime.accelerator.AcceleratorCoordinator
 import com.sailens.guidance.safety.GuidanceCapability
 import com.sailens.guidance.safety.GuidanceQualification
+import com.sailens.guidance.safety.FrameFreshness
+import com.sailens.guidance.safety.isStaleAt
+import com.sailens.guidance.safety.isStaleFrame
 import com.sailens.guidance.safety.traceLevel
 import com.sailens.guidance.safety.traceReasons
 import com.sailens.guidance.safety.visionFaults
@@ -62,10 +66,15 @@ import com.sailens.guidance.service.TraceService
 import com.sailens.guidance.usecase.decision.DecideEventsUseCase
 import com.sailens.guidance.usecase.perception.AnalyzeSceneUseCase
 import com.sailens.guidance.usecase.perception.ProcessFrameUseCase
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -234,6 +243,80 @@ class StartSceneAnalysisFailureTest {
     }
 
     @Test
+    fun `old captures bypass perception even with fresh receipts while comparable fresh and unknown stamps are processed`() {
+        val now = 10_000_000_000L
+        val atLimit = now - FrameFreshness.MAX_CAPTURE_AGE_NANOS
+        val capturedAt = listOf(atLimit) + List(6) { atLimit - 1 } + listOf(null, now + 1, now - 80_000_000)
+        val calls = mutableListOf<String>()
+        val traced = mutableListOf<FrameTrace>()
+        val trace = object : TraceService by NoOpTraceService {
+            override fun recordFrame(frameTrace: FrameTrace) { traced += frameTrace }
+        }
+        val results = runBlocking {
+            useCase(ScriptedRepository(List(4) { true }, calls), maxFailures = 3, trace = trace, elapsedRealtimeNanos = { now })(
+                frames(capturedAt.size, receivedAt = { now - 1_000_000 }).map { frame ->
+                    val capture = capturedAt[frame.sequenceNumber.toInt() - 1]
+                    frame.copy(timestamp = capture ?: frame.timestamp, capturedElapsedRealtimeNanos = capture)
+                },
+                releaseFrame = { calls += "release ${it.sequenceNumber}" },
+                semanticMaskSnapshot = { false },
+            ).toList()
+        }
+
+        val analyzed = listOf(1L, 8L, 9L, 10L)
+        assertEquals(analyzed.map { "segment $it" }, calls.filter { it.startsWith("segment") })
+        assertEquals((1..10).map { "release $it" }, calls.filter { it.startsWith("release") })
+        assertEquals((1L..10L).toList(), results.map { it.sequenceNumber })
+        assertEquals((2L..7L).toList(), results.filter { it.qualification.baseline.isStaleFrame }.map { it.sequenceNumber })
+        assertTrue(results.subList(1, 7).all { it.events.isEmpty() && it.passableMask == null && it.isStaleAt(now) })
+        assertEquals(analyzed, traced.map { it.sequenceNumber })
+        assertEquals(listOf(500.0, null, null, 80.0), traced.map { it.captureAgeAtAnalysisMs })
+        assertTrue("expired only in the queue", !results.first().isStaleAt(now) && results.first().isStaleAt(now + 1))
+        assertEquals("stale frames did not advance the lens debounce", FrameQuality.OK, results.last().visionFaults.frameQuality)
+    }
+
+    @Test
+    fun `stale frame summaries report peaks at recovery and cancellation with the suspend offset`() {
+        val nowNanos = 10_000_000_000L
+        val ageMs = listOf(2_067L, 2_300L, 80L, 600L, 950L)
+        val warnings = mutableListOf<Map<String, Any>>()
+        val summaries = mutableListOf<Map<String, Any>>()
+        val logger = object : LogService by SilentLog {
+            override fun warning(tag: String, message: String, data: Map<String, Any>?, throwable: Throwable?) {
+                if (message == "Camera frame too old for analysis") warnings += checkNotNull(data)
+            }
+
+            override fun info(tag: String, message: String, data: Map<String, Any>?) {
+                if (message == "Stale camera frames rejected before analysis") summaries += checkNotNull(data)
+            }
+        }
+        val source = flow {
+            emitAll(frames(ageMs.size, receivedAt = { nowNanos - 1_000_000 }).map { frame ->
+                val capture = nowNanos - ageMs[frame.sequenceNumber.toInt() - 1] * 1_000_000L
+                frame.copy(timestamp = capture, capturedElapsedRealtimeNanos = capture)
+            })
+            awaitCancellation()
+        }
+        val results = runBlocking {
+            useCase(
+                ScriptedRepository(listOf(true)),
+                maxFailures = 3,
+                elapsedRealtimeNanos = { nowNanos },
+                uptimeMillis = { 8_000L },
+                logService = logger,
+            )(source, releaseFrame = {}, semanticMaskSnapshot = { false }).take(ageMs.size).toList()
+        }
+
+        assertEquals(listOf(true, true, false, true, true), results.map { it.qualification.baseline.isStaleFrame })
+        assertEquals(listOf(1L, 4L), warnings.map { it["sequenceNumber"] })
+        assertEquals(listOf(2_067.0, 600.0), warnings.map { it["captureAgeMs"] })
+        assertEquals(listOf(2L, 2L), summaries.map { it["rejectedFrames"] })
+        assertEquals(listOf(2_300.0, 950.0), summaries.map { it["maxCaptureAgeMs"] })
+        assertTrue((warnings + summaries).all { it["elapsedMinusUptimeMs"] == 2_000L })
+        assertEquals(1, (warnings + summaries).map { checkNotNull(it["sessionId"]) }.toSet().size)
+    }
+
+    @Test
     fun `the optional inputs change the capabilities, never the baseline`() {
         fun run(orientation: OrientationSource, groundContact: Boolean, phone: PhoneGeometrySettings): List<GuidanceQualification> = runBlocking {
             useCase(
@@ -304,6 +387,9 @@ class StartSceneAnalysisFailureTest {
         groundContact: GroundContactDistanceConfig = GroundContactDistanceConfig(),
         phone: PhoneGeometrySettings = PhoneGeometrySettings.DEFAULT,
         depthLane: DepthGeometryLane? = null,
+        elapsedRealtimeNanos: () -> Long = { 1_000_000_000L },
+        uptimeMillis: () -> Long = { elapsedRealtimeNanos() / 1_000_000L },
+        logService: LogService = SilentLog,
     ): StartSceneAnalysisUseCase {
         val perceptionConfig = PerceptionConfig(profile = PerceptionProfile.BASIC, groundContact = groundContact)
         val analysisConfig = AnalysisConfig()
@@ -348,7 +434,7 @@ class StartSceneAnalysisFailureTest {
                 clock = { 1_000L },
             ),
             frameQualityAnalyzer = FrameQualityAnalyzer(),
-            logService = SilentLog,
+            logService = logService,
             traceService = trace,
             traceRuntimeConfig = TraceRuntimeConfig(enabled = trace !== NoOpTraceService),
             pipelineBudget = PipelinePerformanceBudget(maxConsecutiveFrameFailures = maxFailures),
@@ -356,6 +442,8 @@ class StartSceneAnalysisFailureTest {
             phoneGeometry = { phone },
             depthLane = depthLane,
             depthSwitch = DepthGeometrySwitch(initial = depthLane != null),
+            elapsedRealtimeNanos = elapsedRealtimeNanos,
+            uptimeMillis = uptimeMillis,
         )
     }
 

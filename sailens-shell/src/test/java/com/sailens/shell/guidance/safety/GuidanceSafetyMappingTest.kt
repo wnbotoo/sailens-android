@@ -174,6 +174,7 @@ class GuidanceSafetyMappingTest {
         BaselineQualification.Unqualified(UnqualifiedReason.CAMERA_OBSTRUCTED, ground),
         BaselineQualification.Unqualified(UnqualifiedReason.TOO_DARK, emptySet()),
         BaselineQualification.Unqualified(UnqualifiedReason.TOO_DARK, ground),
+        BaselineQualification.Unqualified(UnqualifiedReason.STALE_FRAME, emptySet()),
     )
 
     private data class Output(val engine: SpeechEngineState, val ready: Boolean, val speech: Boolean, val reader: Boolean, val haptics: Boolean)
@@ -217,8 +218,8 @@ class GuidanceSafetyMappingTest {
 
     @Test
     fun `the sweep covers every combination of the axes`() {
-        // phase 5, interrupted 2, stall 3, judgement 7, engine 4, isReady 2, speech 2, screen reader 2, vibration 2
-        assertEquals(13_440, sweep.size)
+        // phase 5, interrupted 2, stall 3, judgement 8, engine 4, isReady 2, speech 2, screen reader 2, vibration 2
+        assertEquals(15_360, sweep.size)
     }
 
     @Test
@@ -242,6 +243,7 @@ class GuidanceSafetyMappingTest {
             val reason = when (judgement.reason) {
                 UnqualifiedReason.CAMERA_OBSTRUCTED -> StopReason.CAMERA_OBSTRUCTED
                 UnqualifiedReason.TOO_DARK -> StopReason.TOO_DARK
+                UnqualifiedReason.STALE_FRAME -> StopReason.STALE_FRAME
             }
             assertEquals("$judging", GuidanceSafetyState.StopRequired(reason), state)
         }
