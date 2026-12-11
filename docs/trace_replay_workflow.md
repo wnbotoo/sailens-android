@@ -2,18 +2,17 @@
 
 # Trace / replay workflow
 
-## Goal
+## Purpose
 
-Give Sailens a minimum viable "observe -> replay -> evaluate" loop, so that tuning the two models is
-not judged by subjective impression alone.
+This reference describes developer diagnostics and replay for evaluating pipeline behavior and performance from recorded evidence. Trace fields on the current platform branch may be newer than those in released APKs; record the code, model and device versions when analysing them.
 
-## What exists today
+## Current implementation
 
 For what each metric means, how it is computed, and how to read it when tuning, see
 [`trace_metrics_guide.md`](trace_metrics_guide.md).
 
 - `StartSceneAnalysisUseCase` creates a fresh `sessionId` at the start of every analysis session.
-- Every frame records a `frame trace`:
+- Recorded full pipeline results contain these `frame trace` fields (stale frames rejected before analysis are not full pipeline results):
   - `sequenceNumber`
   - `frameTimestamp`
   - `frameWidth` / `frameHeight`
@@ -72,7 +71,7 @@ For what each metric means, how it is computed, and how to read it when tuning, 
     - `guidanceAlertCounts`: the alerts the session recorded, with whether those records are complete
     - `safetyTimeline`: how long each safety state held within the window, the time whose state is
       unknown, and whether the state records are complete
-- `SceneAnalysisView` has real entry points:
+- The debug diagnostics UI provides these entry points (not official release-user features):
   - **Trace sessions** page — browse stored sessions
   - **Trace replay report** page — detailed metrics for a chosen session
   - Refresh the session list from the page
@@ -107,7 +106,7 @@ File format:
 
 ## What this supports today
 
-1. Viewing key performance metrics for recent traces in-app, via the session list / report pages
+1. Viewing key performance metrics for recent traces in the debug session list / report pages
 2. Observing average and p95 latency on real sessions
 3. Estimating frame loss under `DROP_OLDEST`
 4. Comparing model sizes, delegates, thresholds, and pipeline strategies
@@ -115,11 +114,6 @@ File format:
 6. Sharing raw JSONL to a computer, an annotation tool, or a batch evaluation script
 7. Spotting budget overruns live, while running
 
-## Suggested next steps
+## Scope and interpretation
 
-1. Add batch comparison to the replay output:
-   - multi-session aggregation
-   - baseline vs experiment A/B comparison
-   - threshold alerts (e.g. `p95TotalPipelineMs`, `droppedFrames`)
-2. Capture a real-world trace baseline
-3. Keep running A/B comparisons on the two-model configuration
+Trace replay reconstructs statistics and safety states from recorded events; it does not rerun inference on camera images. For image reprocessing or prompt validation, use the capture data and workflow in [Field capture](field-capture.md). Comparisons should record the build, models, device, scene and configuration. Missing fields are not evidence of zero faults. Review logs for sensitive information before sharing and do not publish unredacted field recordings. Future work is tracked in [ROADMAP.md](../ROADMAP.md).

@@ -874,14 +874,15 @@ pipelineOutputFps
 - sourceAgeAvg 很低但肉眼仍觉得拖影：通常是 mask 刷新率低于相机预览造成的视觉滞后，不是模型 pipeline 排队。
 - maskRenderCount 为 0：当前 overlay mode 没有可渲染 mask，或 pipeline 没产生 mask。
 
-## 发布前建议阈值
+## 性能诊断参考值
 
-这些不是绝对标准，但适合作为回归检查：
+以下是历史调优中使用的诊断参考值，**不是正式发行验收标准、最低安全帧率或用户可安全行走的证明**。应在同设备、同模型和同场景的条件下比较，并结合实际故障、提示遗漏和用户体验：
 
-- `droppedFrameRate < 50%`：当前高分辨率 sem 下的阶段性目标。
-- `pipelineOutputFps >= 3`：最低可用。
-- `pipelineOutputFps >= 5`：户外避障更稳。
-- `p95PipelineMs < 300ms`：动态障碍物提示开始有实用性。
-- `avgSemanticOutputReadMs` 不应接近或超过 `avgSemanticInferenceMs`，否则输出读取是明显瓶颈。
-- `maskRenderFps` 接近 `10 FPS`：符合当前 100ms overlay 节流上限。
-- `sourceAgeMax < 1000ms`：overlay 没有出现秒级陈旧帧。
+- `droppedFrameRate < 50%`：用于关注高分辨率 sem 的处理积压。
+- `pipelineOutputFps >= 3`、`>= 5`：历史吞吐量观察档位，不是安全下限。
+- `p95PipelineMs < 300ms`：历史管线时延参考值，不等于提示端到端时延。
+- `avgSemanticOutputReadMs` 接近或超过 `avgSemanticInferenceMs`：检查输出读取瓶颈。
+- `maskRenderFps` 接近 `10 FPS`：与当前 100 ms overlay 节流上限对应。
+- `sourceAgeMax < 1000ms`：overlay 时效性诊断参考，与相机采集帧年龄并非同一指标。
+
+当前平台分支新增了对可比较采集时间戳的 500 ms 帧时效性检查；v1.0.1 尚未包含这项改进。任何上述指标都不能单独证明障碍物识别可靠。使用边界见 [Guidance 能力边界](guidance-operating-envelope.zh-CN.md)。

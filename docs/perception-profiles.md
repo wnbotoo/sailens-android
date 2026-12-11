@@ -3,7 +3,7 @@
 # Perception profiles and model scheduling (as-built)
 
 This describes the `PerceptionProfile` architecture and the two vision models' scheduling as they
-exist in the code today. Where anything disagrees, this document and the code win.
+exist in the code today. If this reference disagrees with the implementation, the code is authoritative and the document should be corrected. Released capabilities depend on the particular distribution version.
 
 > History: there used to be a third tier, `HIGH_ACCURACY`, with a separate instance-segmentation
 > model (`seg`) for high-risk refinement. On-device trace evaluation showed `seg` contributed
@@ -92,8 +92,7 @@ ProcessFrameUseCase reads activeConfig per frame
 ```
 
 - Switching is funnelled to a **session boundary**: providers are initialized per tier at session
-  start. Switching DEFAULT→BASIC mid-session would itself be safe, but funnelling to the session
-  boundary avoids config drift within a session. The settings screen says "takes effect next time
+  start. Applying the selection at the session boundary avoids configuration drift during a session. The settings screen says "takes effect next time
   you start guidance".
 - At app start, `profileBindingsModule` reads the initial tier from `PerceptionSettingsStore` and
   assembles `SailensRuntimeProfile`. The persisted default is **DEFAULT**
@@ -112,12 +111,6 @@ ProcessFrameUseCase reads activeConfig per frame
   as one obstacle run. For metric definitions see
   [`trace_metrics_guide.md`](trace_metrics_guide.md).
 
-## 5. Planned (not implemented, by priority)
+## 5. Validation and scope
 
-1. **Occlusion parameter calibration**: tune `occlusionMinBottomY` / `occlusionBandHeightRatio`
-   against multiple field traces. The goal is fewer false alarms (carving out walkable pixels that
-   were not an obstacle), not suppressing true alerts.
-2. **Dynamic downgrade**: drop DEFAULT→BASIC automatically on thermal state / battery / inference
-   latency / frame-drop rate, with a switch cooldown.
-3. **imgsz tuning**: input size is the next lever on inference time (see [`models.md`](models.md)).
-4. **0.2 model delivery**: VLM (NPU) + model downloader.
+The tiers select a model combination, not a safety level. Changes to input size, scheduling frequency or occlusion parameters should be compared on the same device, models and scenes, checking missed detections, false alerts and latency. Automatic thermal downgrade and model downloading are not part of the implemented tier-switching mechanism. See [ROADMAP.md](../ROADMAP.md) for future work rather than treating this reference as a parallel roadmap.

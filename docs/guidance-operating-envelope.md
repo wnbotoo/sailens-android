@@ -2,6 +2,8 @@
 
 # Guidance operating envelope
 
+> Version scope: this document describes the current platform branch. The published Sailens v1.0.1 uses the [platform revision shipped with that release](https://github.com/wnbotoo/sailens-android/blob/5b5c1ff75a6ecc46017c43add4b59f9cbf019a90/docs/guidance-operating-envelope.md); later frame-freshness changes are identified below. Guidance is experimental assistive feedback, not a replacement for a white cane, guide dog, orientation and mobility training, or the user's own safety judgment. Field recordings do not establish safety for blind or low-vision users.
+
 What Guidance cannot see or cannot judge today, and why; the conditions it has been tried under; and what you hear and
 feel when Guidance itself stops working. All of it so that having no prompt is read for what it is.
 
@@ -104,7 +106,7 @@ field.
 
 ### Phones and accelerators
 
-- Android 12 or later, on a 64-bit ARM processor.
+- The reference host requires Android 12 (API 31) or later. The official Sailens v1.0.1 distribution requires Android 13 (API 33) or later and a 64-bit ARM processor. Meeting the OS requirement does not establish device validation.
 - **Supported: Snapdragon SM8850** (OnePlus CPH2747), with the models on the LiteRT GPU. The field
   recordings used Android 16 and LiteRT 2.1.5, at about 20 analysed frames a second. LiteRT 2.3.2 was
   verified on Android 17 with a fixed indoor scene and replay of recorded camera frames.
@@ -187,8 +189,12 @@ automated tests of the code that gives it.
 | Steps, curbs and drops | No dependable prompt | Nothing looks for a change in height. A drop looks like more ground, and a low step has no box |
 | Reflective indoor floors | Ground may go unrecognised; path prompts then pause, and Guidance says it cannot tell whether the way is clear | The segmentation model often gives them a class other than ground |
 | Anything above the phone's view, or below it | No prompt | Out of frame: an overhanging branch, a low bollard close in front |
-| A picture that reaches Guidance late | Judged as if it were current: a prompt can describe where things were. Except after Guidance had to stop: a picture taken before the stop does not bring prompts back | Nothing checks how old a picture is |
-| A camera that keeps sending the same picture | Guidance goes on judging the old picture, with no alert | Only the absence of results is noticed, not a picture that stops changing |
+| A picture that reaches Guidance late | v1.0.1 may judge it as current. The current branch rejects frames with a comparable capture age over 500 ms and holds ordinary prompts | The freshness check requires a verifiable, comparable capture timestamp; a frame of unknown age can still be stale |
+| A camera that keeps sending the same picture | If timestamps keep advancing, Guidance may continue judging the old scene | The age check does not detect frozen image content |
+
+### Frame freshness on the current branch (not included in v1.0.1)
+
+For camera capture timestamps comparable to elapsed realtime, the implementation checks frame age before analysis and again before output. Frames over 500 ms old are not used for new prompts and do not reset the valid-result stall timer. While held for stale frames, the status card can indicate that the camera image is too old; sustained absence of valid results is handled by the existing unresponsive alert. Recovery requires fresh results satisfying the safety hold's post-stop conditions. An unknown capture age is not proof of freshness. This check cannot detect identical images with advancing timestamps.
 
 ## Reading the prompts
 
