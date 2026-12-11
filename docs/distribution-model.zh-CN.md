@@ -2,9 +2,7 @@
 
 # Sailens 仓库与发行模型
 
-> 状态：**Android 产品 identity 已实施；GitHub 仓库 rename 待最终验证后执行。**Sailens
-> Android 已使用本文定义的 reference-host identity；一方官方发行版也已在代码中使用 Sailens
-> 产品 identity。
+Sailens Android 是模型中立的平台与参考宿主。一方官方 Sailens 应用已从 [sailens-app](https://github.com/wnbotoo/sailens-app) 公开发行，拥有独立 release tag 和 manifest。平台 main 可能领先于已发布应用。
 
 ## 1. 决策
 
@@ -17,12 +15,12 @@ Sailens 有一个 Android 平台，以及一个官方维护的 Android 发行版
 - model-neutral、零权重；
 - 9 个可复用的 `sailens-*` library 加一个薄 reference host；
 - 所有可复用 capability、安全行为、runtime abstraction、共享 UI 的归属地；
-- 可以 build/install，用于开发和 BYO-model 验证，但**不是 Sailens 计划提交应用商店的最终产品**。
+- 可以 build/install，用于开发和 BYO-model 验证，但**不是面向最终用户的官方发行版**。
 
 **Sailens 官方 Android 发行版 —— `wnbotoo/sailens-app`**
 
 - Sailens 官方维护、面向最终用户的一方应用；
-- 未来以产品名 **Sailens** 上架；
+- 以产品名 **Sailens** 通过 [GitHub Releases](https://github.com/wnbotoo/sailens-app/releases) 公开发行，保持免费、永久非商业；
 - 是 Sailens Android 之上的薄 host，通过精确 git-submodule pin + Gradle composite build
   消费平台；
 - 自己拥有官方 model bundle、产品 identity、capability expectation、发布配置、商店资产和
@@ -36,9 +34,9 @@ Sailens 有一个 Android 平台，以及一个官方维护的 Android 发行版
 
 > **Sailens Android 实现 capability；官方 Sailens App 选择、打包并把这些 capability 作为产品发布。**
 
-## 2. 目标命名与 Android identity
+## 2. 命名与 Android identity
 
-已确认的目标是：
+当前 identity 为：
 
 | 角色 | 仓库 | 产品/仓库名称 | Android namespace | applicationId | 商店产品 |
 |---|---|---|---|---|---|
@@ -48,7 +46,7 @@ Sailens 有一个 Android 平台，以及一个官方维护的 Android 发行版
 两个仓库的 Kotlin/Android namespace 都继续使用 `com.sailens`。namespace 与
 `applicationId` 解决的是不同问题；产品 identity 调整**不需要**做 package move。
 
-长期产品名称不再包含 “YOLO”。YOLO 只保留在确实需要它的地方：model provenance、
+产品名称不包含 “YOLO”。YOLO 只保留在确实需要它的地方：model provenance、
 model-specific compatibility、attribution 与 licence 记录。
 
 ## 3. 职责边界
@@ -93,7 +91,7 @@ BYO-model 工作流。这个 host 合法地允许零 available pipeline。
 9 个 Gradle library module 首先是 **architecture、compile、dependency、test、native boundary**，
 并不等于项目已经承诺存在 9 个公开 Maven artifact。
 
-当前阶段，官方 App 继续从源码消费 Sailens Android：
+官方 App 从源码消费 Sailens Android：
 
 ```text
 sailens-app
@@ -104,7 +102,7 @@ sailens-app
 一个产品构建所 pin 的 Sailens Android commit，就是平台版本边界；官方 App 自己拥有独立的产品
 release version/tag。
 
-至少在 Sailens 最初的公开版本阶段，这种关系更合适，因为它：
+持续采用这种关系，因为它：
 
 - 用精确平台 commit 保证 release 可复现；
 - API drift 会直接在编译期暴露；
@@ -129,8 +127,7 @@ release version/tag。
 
 Sailens Android 继续是 Apache-2.0，并且不附带模型权重。
 
-官方发行版当前继续是 AGPL-3.0，因为它现在打包的模型与相关许可选择如此。把产品名称从
-“YOLO Edition”改成“Sailens”不会消除模型、数据集、attribution 或 corresponding-source 义务。
+官方发行版当前继续是 AGPL-3.0，因为它现在打包的模型与相关许可选择如此。产品命名不会消除模型、数据集、attribution 或 corresponding-source 义务。
 
 未来如果官方 model bundle 变化，可以单独重新评估发行版 licence；这不会自动改变平台 licence。
 
@@ -146,9 +143,7 @@ Sailens Android 继续是 Apache-2.0，并且不附带模型权重。
 
 ### 官方 Sailens App
 
-- 保留当前已经 fresh-root 后的仓库历史；**不要**仅为了改名删除并重建仓库；
-- 最终验证完成后把当前发行仓库原地 rename 为 `sailens-app`；保留既有 fresh-root history，
-  不删除重建；
+- 保留 `sailens-app` 已发布的仓库历史，不删除重建，不重新指向已经发布的 tag；
 - 每个产品 release 都 pin 一个精确的 Sailens Android `main` commit；
 - release metadata 同时记录打包模型的版本/hash/provenance。
 
@@ -182,9 +177,9 @@ Sailens v1.x.y
 这套 identity **不改变** 9-module architecture、package 名、composite build 机制或 capability
 model。
 
-## 8. 本次定位调整的非目标
+## 8. 契约范围
 
-这项决策不会：
+这种仓库关系不意味着：
 
 - 现在就把 Sailens libraries 发布到 Maven；
 - 把 Sailens Android 变成 app-store 产品；
