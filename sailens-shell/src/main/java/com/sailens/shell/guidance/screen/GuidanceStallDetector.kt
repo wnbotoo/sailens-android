@@ -42,6 +42,7 @@ internal class GuidanceStallDetector(
         lastAlarmAtMs = null
     }
 
+    /** A result counted as progress by the safety monitor. */
     fun onResult(nowMs: Long) {
         hasResult = true
         lastProgressAtMs = nowMs

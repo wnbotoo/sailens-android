@@ -99,7 +99,14 @@ class GuidanceSafetyHoldTest {
     private inner class Session {
         val detector = GuidanceStallDetector()
         val changes = mutableListOf<GuidanceSafetySnapshot>()
-        val monitor = GuidanceSafetyMonitor(detector::condition, detector::alarmDue, nowMs = 0L, initialOutput = ready, onChange = { changes += it })
+        val monitor = GuidanceSafetyMonitor(
+            detector::condition,
+            detector::alarmDue,
+            nowMs = 0L,
+            initialOutput = ready,
+            onResultAvailable = detector::onResult,
+            onChange = { changes += it },
+        )
         var running = false
         var watching = false
         var interrupted = false
@@ -121,7 +128,6 @@ class GuidanceSafetyHoldTest {
             receivedAtMs: Long? = now,
             capturedAtMs: Long? = null,
         ) {
-            detector.onResult(now)
             monitor.onResult(now, baseline, ++frame, receivedAtMs, true, capturedAtMs)
         }
 
@@ -198,7 +204,8 @@ class GuidanceSafetyHoldTest {
     fun `a stall during a stale-frame hold still requires capture time for recovery`() {
         val session = Session()
         session.start(0)
-        session.result(1_000, FrameFreshness.STALE_QUALIFICATION.baseline, capturedAtMs = 499)
+        session.result(1_000, capturedAtMs = 950)
+        session.result(1_100, FrameFreshness.STALE_QUALIFICATION.baseline, capturedAtMs = 599)
         session.poll(3_500)
         assertEquals(HoldCause.PERCEPTION_STALLED, session.hold?.cause)
 

@@ -60,6 +60,7 @@ class GuidanceSafetyObservationTest {
     private val observation = GuidanceSafetyObservation(
         stallCondition = { conditionFault?.let { throw it } ?: stall },
         stallAlarmDue = { alarmDue },
+        onResultAvailable = {},
         nowMs = 0L,
         initialOutput = output,
         recordState = {

@@ -701,6 +701,8 @@ Guidance 此刻对用户处在什么状态，合成为一个值，由 shell 从�
 7. `degraded`：一部分判断暂停（`ground_unrecognized`）或自带语音受损（`speech_unavailable`、`speech_not_ready`）；
 8. `guiding`。
 
+过期结果会让无结果计时继续累积。保持期间一旦出现过期帧，重置计时还要求捕获时间可比较、接收时间已记录，而且两者都晚于停止时刻。
+
 ### `safety_state`
 
 `state` 和它的 `reasons`；事实：`phase`（`not_started`、`starting`、`awaiting_first_result`、`running`、`failed`）、`interrupted`、`stall`（`none`、`startup_timeout`、`no_results`）、`judgement`（最近一个结果的 `qualification`，原因在 `judgementReasons`；第一个结果之前没有这个字段）、`outputFaults`（用户依赖自带语音时，按引擎状态给出的输出健康），以及 `expectedNavigationChannel`（`speech`、`screen_reader`、`haptics_only`、`status_card_only`、`none`）：按送达本身的分支，下一条导航提示预期走的通道。它是采样，不是送达证据（证据是 `prompt_outcome`），也不属于状态：只有 `none` 时仍是 `guiding`。引擎可以已经能说话、而 `outputFaults` 仍是 `speech_unavailable`：引擎还没证明自己恢复。

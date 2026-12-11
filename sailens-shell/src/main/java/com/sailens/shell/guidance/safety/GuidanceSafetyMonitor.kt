@@ -105,12 +105,14 @@ internal interface SafetyMonitor {
  *
  * @param stallCondition the stall detector's condition at a time: whether its limit has passed, nothing more.
  * @param stallAlarmDue the stall detector's alarm test at a time: its condition, then its repeat, which it records.
+ * @param onResultAvailable resets the stall timer before deriving the state for a result with sufficient freshness.
  */
 internal class GuidanceSafetyMonitor(
     private val stallCondition: (nowMs: Long) -> StallCondition,
     private val stallAlarmDue: (nowMs: Long) -> Boolean,
     nowMs: Long,
     initialOutput: OutputFacts,
+    private val onResultAvailable: (nowMs: Long) -> Unit,
     private val onChange: (GuidanceSafetySnapshot) -> Unit = {},
 ) : SafetyMonitor {
     private var phase = GuidanceRunPhase.NOT_STARTED
@@ -156,7 +158,7 @@ internal class GuidanceSafetyMonitor(
         failure = null
     }
 
-    /** A result reached the view model, after the stall detector heard of it. */
+    /** A result reached the view model. A stale result leaves the stall timer running. */
     override fun onResult(
         nowMs: Long,
         baseline: BaselineQualification,
@@ -165,12 +167,16 @@ internal class GuidanceSafetyMonitor(
         speechReady: Boolean,
         capturedAtMs: Long?,
     ) {
-        val hold = promptHold.held
-        val capturedBeforeStop = hold != null && capturedAtMs != null && capturedAtMs <= hold.sinceMs
+        val holdSinceMs = promptHold.held?.sinceMs
+        val capturedBeforeStop = holdSinceMs != null && capturedAtMs != null && capturedAtMs <= holdSinceMs
+        val stale = baseline.isStaleFrame
         // Clock evidence is required until the hold ends, even if a different fault takes priority.
-        if (baseline.isStaleFrame) recoveryNeedsCaptureTime = true
-        val cannotProveFreshness = recoveryNeedsCaptureTime && (capturedAtMs == null || receivedAtMs == null)
-        val usable = if (baseline is BaselineQualification.Unqualified || capturedBeforeStop || cannotProveFreshness) {
+        if (stale) recoveryNeedsCaptureTime = true
+        val hasRequiredTiming = !recoveryNeedsCaptureTime ||
+            (capturedAtMs != null && receivedAtMs != null && !capturedBeforeStop &&
+                (holdSinceMs == null || receivedAtMs > holdSinceMs))
+        if (!stale && hasRequiredTiming) onResultAvailable(nowMs)
+        val usable = if (baseline is BaselineQualification.Unqualified || capturedBeforeStop || !hasRequiredTiming) {
             null
         } else {
             PromptHold.Result(sequenceNumber, receivedAtMs)

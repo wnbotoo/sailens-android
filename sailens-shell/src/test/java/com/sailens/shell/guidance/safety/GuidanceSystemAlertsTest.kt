@@ -6,6 +6,7 @@ import com.sailens.guidance.delivery.GuidanceOutputSettings
 import com.sailens.guidance.model.trace.GuidanceAlertTrace
 import com.sailens.guidance.model.trace.SafetyStateTrace
 import com.sailens.guidance.safety.BaselineQualification
+import com.sailens.guidance.safety.FrameFreshness
 import com.sailens.guidance.usecase.scene.GuidancePipelineFailedException
 import com.sailens.output.SpeechEngineState
 import org.junit.After
@@ -544,6 +545,78 @@ class GuidanceSystemAlertsTest {
     @Test
     fun `the stall alarm comes 2_5 s after the last result and then every 10 s, under the launch policy`() =
         stalledAlarmRepeats(DetFirstConfig.LAUNCH, priority = 22)
+
+    @Test
+    fun `a stale stream reuses the running stall alarm until fresh captures return`() {
+        val alerts = alerts().guiding()
+        val stale = FrameFreshness.STALE_QUALIFICATION.baseline
+        var sequenceNumber = 1L
+        alerts.pollUntil(1_100L)
+        alerts.onResult(stale, ++sequenceNumber, receivedAtMs = 1_099L, capturedAtMs = 500L)
+        assertTrue(alerts.holdsOrdinaryPrompts)
+        assertTrue(stallAlarmTimes().isEmpty())
+
+        alerts.pollUntil(1_200L)
+        // Recent by age, but captured before the hold. Its newer receipt cannot rescue it.
+        alerts.onResult(BaselineQualification.Qualified, ++sequenceNumber, receivedAtMs = 1_199L, capturedAtMs = 1_090L)
+        for (at in 1_600L..13_600L step 500L) {
+            alerts.pollUntil(at)
+            alerts.onResult(stale, ++sequenceNumber, receivedAtMs = at - 1, capturedAtMs = at - 600)
+        }
+        assertEquals(listOf(3_500L, 13_500L), stallAlarmTimes())
+
+        alerts.pollUntil(14_100L)
+        alerts.onResult(BaselineQualification.Qualified, ++sequenceNumber, receivedAtMs = null, capturedAtMs = 14_050L)
+        // The source is still sending results, but has lost the timing evidence needed after staleness.
+        for (at in 14_600L..23_100L step 500L) {
+            alerts.pollUntil(at)
+            alerts.onResult(BaselineQualification.Qualified, ++sequenceNumber, receivedAtMs = at - 1)
+        }
+        alerts.pollUntil(23_500L)
+        val alarmTimes = listOf(3_500L, 13_500L, 23_500L)
+        assertEquals(alarmTimes, stallAlarmTimes())
+        for (at in alarmTimes) {
+            assertTrue("alarm INTERRUPTED" in recordedAt(at))
+            assertTrue("guidance_alert stalled speech requested notice_guidance_stalled high" in recordedAt(at))
+        }
+        assertTrue(alerts.holdsOrdinaryPrompts)
+
+        fun freshResult(at: Long) {
+            alerts.pollUntil(at)
+            alerts.onResult(BaselineQualification.Qualified, ++sequenceNumber, receivedAtMs = at - 1, capturedAtMs = at - 50)
+        }
+        freshResult(23_600L)
+        freshResult(24_100L)
+        assertTrue(alerts.holdsOrdinaryPrompts)
+        freshResult(24_150L)
+        assertFalse(alerts.holdsOrdinaryPrompts)
+        for (at in 24_650L..34_150L step 500L) freshResult(at)
+        assertEquals(alarmTimes, stallAlarmTimes())
+        assertFalse(record.any { it.atMs >= 23_600L && it.what.startsWith("guidance_alert") })
+    }
+
+    @Test
+    fun `stale first results use the startup grace and its existing screen reader and vibration outputs`() {
+        screenReader = true
+        val alerts = alerts()
+        alerts.startPressed()
+        alerts.flowStarted()
+        val stale = FrameFreshness.STALE_QUALIFICATION.baseline
+        var sequenceNumber = 0L
+
+        for (at in 750L..19_750L step 500L) {
+            alerts.pollUntil(at)
+            alerts.onResult(stale, ++sequenceNumber, receivedAtMs = at - 1, capturedAtMs = at - 600)
+        }
+        assertTrue(alerts.holdsOrdinaryPrompts)
+        assertTrue(stallAlarmTimes().isEmpty())
+
+        alerts.pollUntil(20_000L)
+        assertEquals(listOf(20_000L), stallAlarmTimes())
+        assertTrue("publish stop_required(startup_stalled) hold=startup_stalled,stopping" in recordedAt(20_000L))
+        assertTrue("alarm INTERRUPTED" in recordedAt(20_000L))
+        assertTrue("screen reader 'text of STALLED'" in recordedAt(20_000L))
+    }
 
     @Test
     fun `with no first result the stall alarm comes after the startup grace`() {

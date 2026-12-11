@@ -911,6 +911,9 @@ By the first rule that holds:
    (`speech_unavailable`, `speech_not_ready`);
 8. `guiding`.
 
+A stale result leaves the stall timer running. After a hold has seen staleness, resetting that
+timer also requires a comparable capture time and a recorded receipt, both later than the stop.
+
 ### `safety_state`
 
 `state` and its `reasons`; the facts: `phase` (`not_started`, `starting`, `awaiting_first_result`,

@@ -115,6 +115,7 @@ internal class GuidanceSystemAlerts(
     private val observation = GuidanceSafetyObservation(
         stallCondition = stallDetector::condition,
         stallAlarmDue = stallDetector::alarmDue,
+        onResultAvailable = stallDetector::onResult,
         nowMs = clock(),
         initialOutput = initialOutput,
         recordState = recordState,
@@ -170,12 +171,11 @@ internal class GuidanceSystemAlerts(
 
     /**
      * A result reached the view model, [baseline] its qualification, [sequenceNumber] its frame and [receivedAtMs] when
-     * the source received that frame (null: not recorded): the stall detector hears of it, then the monitor, with
-     * `isReady` as it reads then.
+     * the source received that frame (null: not recorded). The monitor reads it with `isReady` and decides whether
+     * it counts as progress for the stall detector.
      */
     fun onResult(baseline: BaselineQualification, sequenceNumber: Long, receivedAtMs: Long?, capturedAtMs: Long? = null) {
         checkFacts(SafetyInput.RESULT)
-        stallDetector.onResult(clock())
         observe { onResult(clock(), baseline, sequenceNumber, receivedAtMs, speechReady = speechReady(), capturedAtMs = capturedAtMs) }
     }
 
