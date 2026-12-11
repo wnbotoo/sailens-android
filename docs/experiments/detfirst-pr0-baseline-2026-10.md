@@ -2,6 +2,8 @@
 
 # Experiment note: det-first PR-0 baseline (2026-10-21)
 
+> **Historical experiment record, not a current release specification.** The original plan, frozen parameters or baseline evidence are preserved below. References to the “shipped combination” mean the candidate at that time, not a shipped capability. The subsequent [sealed acceptance result](detfirst-acceptance-2026-11.md) failed; the combination was not enabled in the official release. The opened S set cannot serve as independent acceptance evidence for a revised combination. The original record and measurements below remain unchanged.
+
 The first measurement of the det-first prompt strategy's PR-0 (plan D1): how the **current** prompt
 policy treats each hazard, stage by stage, on the seven M0b captures of 2026-10 (SM8850, four
 outdoor, three indoor). PC only; the captures stay on the developer's machine. Numbers only.

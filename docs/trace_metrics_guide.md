@@ -1159,15 +1159,15 @@ Then:
 - `maskRenderCount` of 0: the current overlay mode has no renderable mask, or the pipeline produced
   none.
 
-## Suggested pre-release thresholds
+## Performance diagnostic reference values
 
-Not absolute standards, but good regression checks:
+These values come from earlier tuning and are **not release acceptance criteria, minimum safe frame rates or evidence of safe mobility**. Compare like-for-like runs on the same device, models and scenes, and evaluate failures, missed prompts and user experience separately:
 
-- `droppedFrameRate < 50%` — the current staged goal under high-resolution sem.
-- `pipelineOutputFps >= 3` — minimum usable.
-- `pipelineOutputFps >= 5` — steadier for outdoor obstacle avoidance.
-- `p95PipelineMs < 300ms` — dynamic obstacle prompts start being useful.
-- `avgSemanticOutputReadMs` should not approach or exceed `avgSemanticInferenceMs`, or output
-  readback is a clear bottleneck.
-- `maskRenderFps` near `10 FPS` — matches the current 100 ms overlay throttle ceiling.
-- `sourceAgeMax < 1000ms` — no second-scale stale overlay frames.
+- `droppedFrameRate < 50%` — a diagnostic reference for high-resolution sem backlog.
+- `pipelineOutputFps >= 3` and `>= 5` — historical throughput reference points, not safety minima.
+- `p95PipelineMs < 300ms` — a historical pipeline latency reference, not end-to-end prompt latency.
+- `avgSemanticOutputReadMs` approaching or exceeding `avgSemanticInferenceMs` — investigate output readback.
+- `maskRenderFps` near `10 FPS` — corresponds to the current 100 ms overlay throttle ceiling.
+- `sourceAgeMax < 1000ms` — an overlay freshness diagnostic reference, not camera capture age.
+
+The current platform branch adds a separate 500 ms frame-age check for comparable capture timestamps; v1.0.1 does not include it. No individual metric establishes reliable obstacle detection. See the [Guidance operating envelope](guidance-operating-envelope.md).

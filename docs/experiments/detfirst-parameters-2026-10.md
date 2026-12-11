@@ -2,6 +2,8 @@
 
 # Parameter freeze: the shipped det-first combination, before the sealed acceptance set opens
 
+> **Historical experiment record, not a current release specification.** The original plan, frozen parameters or baseline evidence are preserved below. References to the “shipped combination” mean the candidate at that time, not a shipped capability. The subsequent [sealed acceptance result](detfirst-acceptance-2026-11.md) failed; the combination was not enabled in the official release. The opened S set cannot serve as independent acceptance evidence for a revised combination. The original record and measurements below remain unchanged.
+
 This records the parameters and the code that are frozen before the sealed acceptance set (S) opens. The thresholds are in [detfirst-thresholds-2026-10.md](detfirst-thresholds-2026-10.md) (revision 8, §4.7) and are not repeated here. S opens once (R7, Q14), and not before this document's commit id is in the "parameter freeze" line of the local assignment file `detfirst-d18\assignment.csv`.
 
 **It uses the calibration/baseline set (C) only.** No tool that shows results has opened S. Parameters were chosen on C, so C's readings are in-sample.

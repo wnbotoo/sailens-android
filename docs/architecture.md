@@ -2,23 +2,17 @@
 
 # Sailens architecture
 
-> Status: **agreed and implemented.** The nine-module platform structure and the source-consumed
-> distribution relationship are both on main. §11 is retained as migration history rather than a
-> list of outstanding work. The post-refactor repository/product positioning is defined separately
-> in [distribution-model.md](distribution-model.md).
+This is the architecture reference for Sailens Android, the model-neutral platform and reference host. It describes the code on this branch, not the features shipped in every official APK. The official app pins a platform commit; consult its [release records](https://github.com/wnbotoo/sailens-app/releases) for the shipped revision. Repository responsibilities are defined in [distribution-model.md](distribution-model.md).
 
 ## 1. Summary
 
-Sailens is **Smart AI Lens**: capture (camera today, voice later) → pipelines → AI results → output.
-Navigation assistance for blind and low-vision users is its first application, not the identity of
-the reusable code.
+Sailens is **Smart AI Lens**: camera capture → perception pipelines → AI results → output. Its first public application provides additional environmental cues for blind and low-vision people while walking. Guidance is experimental assistive technology, not a navigation or safety guarantee.
 
-Two product pipelines exist:
+The platform defines two independently configurable pipelines:
 
-- **Guidance** — continuous perception for navigation safety. Semantic segmentation is required;
+- **Guidance** — continuous perception for supplementary walking cues. Semantic segmentation is required;
   detection is optional.
-- **Describe** — on demand. A vision-language model answers what is in front of the user or answers
-  a question about the current view.
+- **Describe** — the on-demand scene-description framework. Capture, request policy and output interfaces exist; a concrete VLM backend and its product validation are not shipped in the official app.
 
 The platform accepts all four product combinations:
 
@@ -37,74 +31,26 @@ as a git submodule and consumed through a Gradle composite build. It is maintain
 `sailens-app`. Product naming and repository ownership are specified in
 [distribution-model.md](distribution-model.md).
 
-## 2. Goals and non-goals
+## 2. Architecture principles
 
-### Goals
+- Keep reusable capabilities independent of product identity and model weights.
+- Make Guidance and Describe independently configurable, with separate availability and runtime states (§5.2).
+- Keep concrete runtimes optional and avoid imposing VLM dependencies on Guidance-only builds.
+- Preserve the licence boundary, native hot paths and performance checks in §6.5, §6.9 and §12.
+- Keep the platform and its official distribution buildable, and make library API boundaries explicit.
+- Add modules only for a real compilation, dependency, test, native or API boundary. Do not introduce generic pipeline graphs or Maven publication without demonstrated need.
 
-- Replace the old fork-and-merge relationship with an ordinary source dependency between Sailens
-  Android and the official distribution.
-- Organise code around stable product and runtime boundaries instead of horizontal Clean
-  Architecture layers.
-- Make Guidance and Describe independently configurable, each gated by its own static availability
-  and its own runtime state (§5.2).
-- Keep heavy concrete runtimes optional so an application does not inherit a VLM runtime merely
-  because the shell knows that Describe exists.
-- Keep the licence boundary aligned with the dependency graph.
-- Preserve the performance properties listed in §6.5 and §6.9.
-- Keep A and B buildable after every migration step.
-- Make public library API explicit instead of exposing every Kotlin symbol by accident.
+The public roadmap is maintained in [ROADMAP.md](../ROADMAP.md); it does not define currently available capabilities.
 
-### Non-goals
+## 3. Separation of concerns
 
-- A generic pipeline graph, plugin discovery system, or configurable DAG.
-- A generic AI-lens SDK shaped for hypothetical products.
-- Publishing to Maven or introducing artifact versioning during this phase; publication remains
-  deferred until an external SDK surface and independent consumers justify it.
-- Voice / ASR implementation in this refactor.
-- A final GPU arbitration policy before a real VLM runtime exists.
-- Turning every logical boundary into a Gradle module. A Gradle module is justified only when an
-  independent compile, dependency, test, native, or public-API boundary is useful.
-- Behaviour changes, except the explicit pipeline-availability behaviour in step 10.
+The current architecture separates reusable capture, inference, vision, output and product-specific policy. The official distribution consumes the platform from source instead of maintaining a parallel implementation. Taxonomy facts are separate from Guidance's interpretation of them; output delivery mechanisms do not own product policy; JNI registration is local to each native library. This keeps model configuration, perception decisions and presentation independently testable.
 
-## 3. Where the code started
-
-This is the pre-migration baseline the plan below replaces. It had six modules split primarily by
-technical layer:
-
-~~~text
-:domain         (no deps)
-:data           → :domain
-:camera         → :domain, :ux
-:presentation   → :camera, :domain, :ux
-:ux             (no deps)
-:app            → everything
-~~~
-
-This works for a single application, but the product has already evolved into two different
-pipelines. Several boundaries therefore sit on the wrong side:
-
-| Item | Problem |
-|---|---|
-| ClassMapper | mixes dataset facts with navigation judgements |
-| FrameTrace | navigation-specific but placed in a broad domain layer |
-| ObstacleDetection.category | a Guidance classification leaks out of the detector |
-| SegmentationOutput.analysisStats | generic inference output already carries navigation statistics |
-| libsailens_ml.so | generic preprocessing and navigation kernels share one native library |
-| :camera → :domain | reusing capture pulls in the whole navigation domain |
-| :presentation | Guidance UI, shared output devices, navigation shell and future Describe UI are mixed |
-
-There is also a JNI migration hazard: the current native functions are bound by static Java symbol
-names. Moving a Kotlin class can therefore compile successfully and fail only when a native method is
-first called.
-
-Migration baseline: **171 unit tests**. Tests move with their code and the total must not silently
-decrease.
-
-## 4. Target structure
+## 4. Module structure
 
 ### 4.1 Gradle modules
 
-The initial target is **9 library modules + 1 reference app**:
+The platform contains **9 library modules + 1 reference app**:
 
 | Module | Responsibility |
 |---|---|
@@ -116,8 +62,8 @@ The initial target is **9 library modules + 1 reference app**:
 | sailens-output | TTS, audio focus, screen-reader detection, haptic primitive, speech-routing mechanism, clause buffering |
 | sailens-guidance | navigation logic: NavigationSemantics, fused semantic kernel, connectivity, safety analysis, events, cooldown, tracking, depth, sensors, trace/replay, delivery protocol (every output behind a port in Guidance's own types) |
 | sailens-describe | Describe product logic: prompt policy, snapshot freshness, request scheduling, use cases/controller |
-| sailens-shell | reusable Sailens presentation and composition: root Compose, navigation, settings, design system, Guidance UI, future Describe UI, diagnostics/about, DI aggregation, the Android side of the delivery ports |
-| app | A's thin Android host: Application, MainActivity, manifest/window ownership, identity and edition config |
+| sailens-shell | reusable Sailens presentation and composition: root Compose, navigation, settings, design system, Guidance UI, Describe UI, diagnostics/about, DI aggregation, the Android side of the delivery ports |
+| app | the thin Android reference host: Application, MainActivity, manifest/window ownership, identity and edition config |
 
 There is **no separate sailens-ux or sailens-guidance-ui Gradle module**. Their boundaries remain as
 packages inside sailens-shell.
@@ -646,7 +592,7 @@ dependencyResolutionManagement {
 }
 ~~~
 
-B consumes coordinates such as:
+The official app consumes coordinates such as:
 
 ~~~kotlin
 implementation("com.sailens:sailens-shell")
@@ -666,208 +612,82 @@ resources, assets and CMake setup.
 
 ## 8. Licensing boundary
 
-- Sailens Android remains Apache-2.0 and ships no model weights.
-- The official distribution currently remains AGPL-3.0 and owns its model weights and
-  distribution-specific notices.
+- Sailens Android is Apache-2.0 and ships no model weights.
+- The official distribution is AGPL-3.0 under its current bundled-model choices and is maintained as a free, permanently non-commercial project. Its model and dataset terms, including Cityscapes restrictions, are separate from the platform's code licence; see the [official distribution repository](https://github.com/wnbotoo/sailens-app).
 - The repository dependency graph, not shared source history, is the code boundary.
-- Cityscapes dataset/model distribution terms remain a separate unresolved release question; this
-  refactor does not decide them.
+- Published main history is append-only. Keep released commits and tags reproducible; do not rewrite platform history or recreate the official distribution repository.
 
-A's published main history remains append-only. Removing the fork relationship is **not** a reason to
-rewrite sailens-android/main.
+## 9. Distribution and implementation boundaries
 
-The official distribution already moved to fresh history when it stopped being a fork. Keep that
-history and rename the repository in place; do not delete/recreate it merely for the product rename.
+The official app is a thin source consumer, not a fork. Its model files and product configuration belong in the distribution; the reference host uses local, ignored model files under `app/src/main/assets/`. There are no standalone domain, data, presentation, ux or guidance-ui Gradle modules. Keep the responsibilities in the modules listed in §4.1.
 
-## 9. What goes away
+## 10. Release responsibilities
 
-From B:
-
-- merge=ours fork machinery;
-- upstream sync recipe and disabled push remote;
-- the zero-code-difference invariant;
-- repository conventions whose only purpose was preserving a fork merge base.
-
-From A:
-
-- data/src/main/assets as the BYO location (moved to app/src/main/assets in step 10/11);
-- the old mlModelBinding arrangement after its replacement is proven;
-- Gradle modules :domain, :data, :presentation and :ux after their code has migrated.
-
-There is no standalone sailens-ux or sailens-guidance-ui module in the target.
-
-## 10. Pending release items
-
-| Item | Home |
+| Responsibility | Owner |
 |---|---|
-| remove unused dataSync foreground service inherited through LiteRT dependencies | the lowest module whose manifest can safely own the removal; verify manifest propagation before fixing the final home |
-| privacy policy | per application |
-| safety disclaimer / first-run content | sailens-shell, selected by configured pipelines |
-| release signing | per application |
-| Cityscapes non-commercial/distribution decision | B / model-distribution decision |
+| First-run safety notice and shared accessibility behaviour | sailens-shell |
+| Reusable camera, inference, perception and runtime contracts | Sailens Android |
+| Product requirements, privacy policy, bundled models and licence obligations | Official distribution |
+| Signing, version tags, exact-artifact validation and publication | Official distribution |
 
-## 11. Migration plan
+The first public release has shipped. These responsibilities remain ongoing maintenance obligations, not a checklist of unimplemented first-release work. See the [official app repository](https://github.com/wnbotoo/sailens-app) for the distribution's release policy and runbook.
 
-The implementation keeps eleven small **steps** because that makes dependency movement, commits and
-regression diagnosis manageable. A step is not an artificial human-review stop.
+## 11. Maintenance verification
 
-After each step, run the targeted build/tests needed to prove that the tree is still internally
-consistent. If they pass, implementation continues directly to the next step in the same gate.
-Human review happens only at the five **review gates** below. A failed intermediate check is fixed
-inside the current gate rather than handed off as a half-migrated architecture.
+Changes should preserve the implemented dependency graph and be reviewed in the scope where they have an effect. A platform change only becomes an app change after the official distribution adopts its exact commit and passes its own validation. No historical migration step is a pending task.
 
-| # | Implementation step | Review gate |
-|---|---|---|
-| 1 | Convert JNI to RegisterNatives and add binding + array-kernel contract coverage before package moves | **G1 — native safety foundation** |
-| 2 | Extract sailens-shell; move root Compose/navigation/settings/design/Guidance UI **and camera permission rationale UI** into it; refactor camera to expose only permission state/request primitives so its :ux dependency is gone; keep Application/MainActivity in app | **G2 — app/composition foundation** |
-| 3 | Convert B into a thin composite-build consumer; retire fork-only guardrails in B, not A's append-only history rule | G2 |
-| 4 | Extract sailens-core and sailens-camera; introduce FrameSource + FrameSnapshotProvider; verify camera remains independent of shell/design UI | G2 |
-| 5 | Extract sailens-runtime; split native runtime preprocessing | **G3 — vision/Guidance runtime** |
-| 6 | Extract sailens-vision; split Taxonomy / NavigationSemantics with TaxonomyId validation; split vision native code | G3 |
-| 7 | Move navigation logic into sailens-guidance; move Guidance presentation only into shell; split Guidance native code | G3 |
-| 8 | Extract sailens-output and make arbitration primitives explicit while preserving current behaviour | **G4 — output + Describe** |
-| 9 | Extract sailens-vlm and sailens-describe; move prompt/snapshot/scheduling policy into Describe | G4 |
-| 10 | **Behaviour change:** implement configured/expected/static-availability/runtime-state model, fatal static-configuration handling and legal zero-pipeline state | **G5 — capability semantics + closeout** |
-| 11 | Update README, AGENTS.md, models.md asset path, B documentation and architecture references | G5 |
+### 11.1 Verification by boundary
 
-### 11.1 Review gates
+- Native binding and kernels: verify registration, array behaviour and actual handle integration on arm64 (§12.2).
+- Camera and shell: verify frame ownership, fresh snapshots, permissions, accessible startup/stop and interruption handling.
+- Vision and Guidance: verify model contracts, accelerator correctness, replay behaviour, ordinary prompt holds and recovery, and the same-device performance properties in §12.3.
+- Describe and output: verify snapshot freshness, cancellation, single-flight requests, output arbitration and unavailable-runtime behaviour; do not introduce heavyweight dependencies into Guidance-only builds.
+- Editions and distribution: verify legal zero-pipeline state, required static-configuration failures, runtime failure handling, the composite build and distribution host mirror.
 
-**G1 — native safety foundation**
+### 11.2 Verification during changes
 
-Stop before any package/module movement. Required evidence:
-
-- A builds and its existing JVM tests stay green;
-- Layer A binding coverage and Layer B array-kernel instrumentation tests in §12.2 pass on an arm64
-  device;
-- all 13 current JNI declarations are registered through RegisterNatives;
-- the built library has no exported Java_<mangled> JNI entry points; JNI_OnLoad is the sole JNI
-  registration entry point;
-- no inference behaviour is intentionally changed.
-
-This gate isolates JNI migration risk from every later package move.
-
-**G2 — app/composition foundation (steps 2–4)**
-
-Complete shell, B composite consumption, core and camera as one migration phase. Stop only after:
-
-- A builds/tests;
-- B resolves A through the real composite build and builds/launches;
-- A launches;
-- a camera session works;
-- camera has no dependency back to shell/design UI;
-- Application/MainActivity remain host-owned;
-- FrameSource and freshness-bounded FrameSnapshotProvider have their intended ownership.
-
-Steps 2–4 may be separate commits, but they should not create three separate review handoffs.
-
-**G3 — vision/Guidance runtime (steps 5–7)**
-
-Treat runtime, vision and Guidance as one coupled extraction. Stop only when the final dependency
-direction and all three native-library homes exist. Required evidence includes:
-
-- full A/B builds and tests;
-- libsailens_runtime.so, libsailens_vision.so and libsailens_guidance.so preserve the registration
-  guarantees from G1;
-- array-kernel contract tests still pass after the split;
-- B's real float models exercise native_score and native_bbox_nms_float_handle;
-- §12.3 performance red lines and same-frame preprocessing-cache reuse hold on the same target
-  device;
-- a real Guidance session completes without behavioural regression;
-- sailens-guidance has no Compose/UI dependency.
-
-This is the highest-risk structural gate and must not be merged into G4.
-
-**G4 — output + Describe (steps 8–9)**
-
-Complete the shared output mechanism and the headless Describe pipeline together, then verify:
-
-- current Guidance speech/haptic behaviour is preserved;
-- Guidance safety output can pre-empt Describe information according to shell policy while
-  sailens-output itself remains policy-neutral;
-- Describe uses FrameSnapshotProvider rather than collecting the continuous frame stream;
-- stale snapshots, cancellation and single-flight behaviour have targeted tests;
-- Guidance-only editions do not acquire a heavyweight concrete VLM runtime dependency;
-- if physical sailens-vlm extraction is deferred, the temporary dependency arrangement below is
-  still respected.
-
-**G5 — capability semantics + closeout (steps 10–11)**
-
-This is deliberately separate because step 10 changes product behaviour rather than merely moving
-code. Verify the complete state model and then update documentation against the implemented result:
-
-- all four pipeline combinations are valid;
-- static availability/preflight does not eagerly initialize LiteRT/GPU/NPU sessions;
-- required static-configuration failures follow the debug fail-fast / release accessible-fatal-state
-  contract;
-- device-specific session initialization failures remain runtime failures on the retryable path;
-- unavailable pipelines do not become dead accessibility controls;
-- final A/B build, tests, launch, native/performance checks and structural checks in §12 pass;
-- README, AGENTS.md and model/repository documentation describe the code that actually landed.
-
-### 11.2 Continuous verification inside a gate
-
-Review gates reduce handoffs, **not verification**. Each implementation step still runs the smallest
-useful checks immediately after its change (for example compile + targeted tests, a composite build,
-or a native instrumentation test). The implementer continues automatically when those checks pass
-and stops early only when a failure cannot be resolved inside the current gate.
-
-A gate may contain multiple focused commits. There is no requirement to squash a gate into one
-commit merely to make the review boundary match the Git history.
-
-sailens-vlm is the one extraction that may be deferred if it would initially contain only trivial
-interfaces and no concrete implementation. While deferred, the VLM contract lives as a package
-inside sailens-describe and sailens-describe temporarily depends directly on sailens-runtime.
-The existing LiteRtVlmEngine is the natural starting point for the future sailens-vlm-litert
-implementation module.
-
-This deferral ends **before** a heavyweight concrete VLM runtime/native dependency is integrated:
-contract and concrete implementation must be physically separated first so Guidance-only editions
-do not inherit VLM runtime cost. The logical boundary is fixed even while its Gradle boundary is
-temporarily deferred.
+Run targeted checks as the change is developed, then the relevant repository checks before merge. A change to product behaviour, models or supported devices requires corresponding evidence; a successful build is not a safety or real-device validation result. Use §12 and the domain-specific reference documents for test and measurement details.
 
 ## 12. Verification
 
 ### 12.1 Test preservation
 
-- Baseline: 171 unit tests.
-- Tests move with code.
-- The count must not fall without an explicit documented reason.
-- Count preservation is only a regression guardrail; it is not proof of behavioural equivalence.
+- Preserve meaningful test coverage; justify removals or replacements.
+- Run the relevant unit tests and the full applicable repository checks.
+- Test counts alone do not establish behavioural equivalence or safety.
 
 ### 12.2 Native verification has three layers
 
-The current code has 13 JNI entry points: 9 array-based kernels and 4 LiteRT TensorBuffer-handle
-paths. Verification covers binding, kernel output, and handle integration.
+Verification covers every current JNI registration, array-kernel output and LiteRT TensorBuffer-handle integration.
 
 Layers A and B are instrumentation tests on a physical arm64 device, not JVM unit tests: the project
 builds arm64-v8a only, so an x86 emulator cannot load these libraries. They are therefore not part of
-the 171-test baseline in §12.1 and do not run in a JVM-only CI.
+the JVM test coverage in §12.1 and do not run in a JVM-only CI.
 
-**A. Binding coverage — required in A before package movement**
+**A. Binding coverage**
 
 - load every target native library;
 - each JNI_OnLoad/RegisterNatives registration checks and propagates failure;
-- the registration tables cover all 13 Kotlin native declarations;
+- the registration tables cover all Kotlin native declarations;
 - a wrong class name, method name or JNI signature makes library loading fail;
 - **no library exports a `Java_<mangled>` symbol.** The entry points keep internal linkage, so
   name-based binding is not merely unused but unavailable, and the registration table is the only
   thing that can bind a method. Without this, a stale export could keep a method working while its
-  table row is wrong or missing, which is the failure the layer is here to catch. Each library
-  split in steps 5–7 must preserve the property; it is checkable with
+  table row is wrong or missing, which is the failure the layer is here to catch. Every native library must preserve the property; it is checkable with
   `llvm-nm -D --defined-only <lib>.so | grep -E 'Java_|JNI_OnLoad'`, which should show `JNI_OnLoad` and no `Java_` entry points.
 
 This is the complete guard against the migration risk that motivated RegisterNatives: a renamed or
 missed binding cannot hide until a rare code path is executed.
 
-**B. Kernel behaviour — required in A**
+**B. Kernel behaviour**
 
-- invoke all 9 array-based native entries with deterministic synthetic inputs;
+- invoke all array-based native entries with deterministic synthetic inputs;
 - include the float and int8 array kernels;
 - exercise semantic, detection, YUV/quantization and connectivity behaviour as applicable;
-- compare key outputs against the pre-refactor implementation where practical.
+- compare key outputs against documented reference behaviour where practical.
 
 Where a kernel and its Kotlin fallback are **not** equivalent, the test pins the native values
-rather than the comparison, because the native kernel is the shipping path. G1 found one such case:
+rather than the comparison, because the native kernel is the shipping path. One such case is:
 the connectivity kernel does not apply the perspective width scale that
 `KotlinConnectivityStatsExtractor` applies, and is not passed the two config values it would need.
 On a corridor that recedes normally the two disagree on five of nine outputs, including
@@ -877,15 +697,15 @@ pre-existing product divergence, not a refactor artefact; it is recorded in
 
 **C. Handle integration — model-backed**
 
-- in A, a weight-free INT8 reshape graph runs on LiteRT CPU and supplies a real output handle.
+- in the platform, a weight-free INT8 reshape graph runs on LiteRT CPU and supplies a real output handle.
   The semantic kernel checks the cropped class map and statistics against independent expected
   values for NCHW and NHWC;
-- in B, real packaged float models exercise the two float handle hot paths:
+- in the official distribution, real packaged float models exercise the two float handle hot paths:
   native_score and native_bbox_nms_float_handle;
 - preserve their performance red lines in §12.3;
 - model-backed INT8 detection handle coverage depends on an edition supplying a suitable fixture.
 
-If B later claims/supports int8 handle execution as a product path, model-backed integration coverage
+If an edition claims/supports int8 handle execution as a product path, model-backed integration coverage
 for those paths becomes a release gate for that edition.
 
 A manual Guidance session alone is still insufficient: it covers the current float hot paths but
@@ -964,7 +784,7 @@ Trace comparison remains a coarse integration check, not a golden frame replay.
 
 ### 12.5 Structural checks
 
-During migration, verify:
+For relevant changes, verify:
 
 - sailens-guidance has no Compose/UI dependency;
 - sailens-core does not accumulate Android application services;
@@ -973,22 +793,15 @@ During migration, verify:
 - explicit API compilation prevents accidental library-surface growth **in the five modules where
   it is enabled** (§4.3); the other four are not gated and their surface is reviewed by hand.
 
-## 13. Decisions resolved by this review
+## 13. Stable architecture contracts
 
-The following are no longer open questions:
+1. Modules use the `sailens-*` prefix; packages use `com.sailens.*`.
+2. UI and composition live in sailens-shell, with Guidance policy in sailens-guidance.
+3. The platform consists of nine library modules and the reference app, including the separate sailens-vlm contract.
+4. Zero, Guidance-only, Describe-only and combined editions are legal configurations; configuration does not imply an implemented or validated backend.
+5. Application and MainActivity belong to each host.
+6. Guidance uses continuous frames; Describe uses a freshness-bounded snapshot.
+7. Static preflight checks taxonomy identity and class count; model channel meaning still requires known-scene validation.
+8. Platform main history remains append-only.
 
-1. **Module prefix:** use sailens-*, not lens-*.
-2. **Package root:** use com.sailens.*, not com.sailens.sailens.* or com.sailens.lens.*.
-3. **UI modules:** merge the old ux and guidance-ui concepts into sailens-shell.
-4. **Guidance boundary:** keep sailens-guidance separate from UI.
-5. **Initial size:** target 9 library modules + app, with sailens-vlm allowed to defer its physical
-   Gradle extraction until useful.
-6. **Pipeline combinations:** zero, Guidance-only, Describe-only and both are all valid.
-7. **Host boundary:** Application/MainActivity stay in each app; shell provides reusable Compose and
-   composition.
-8. **Frame contract:** Guidance consumes a stream; Describe consumes a freshness-bounded snapshot.
-9. **Semantics safety:** declared taxonomy id + class count are machine-checked during static preflight; label order is additionally checked only when trustworthy labels exist in metadata, otherwise channel order remains a manual release gate.
-10. **A history:** sailens-android/main remains append-only.
-
-The next design work should focus on implementation details inside these fixed boundaries rather than
-creating more modules or a more generic pipeline framework.
+Use the public roadmap for future work and release records for shipped capability. The architecture reference is not a product release commitment.

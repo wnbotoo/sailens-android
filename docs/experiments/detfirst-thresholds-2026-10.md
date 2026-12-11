@@ -2,6 +2,8 @@
 
 # Threshold proposal: det-first, what to freeze before the sealed acceptance set opens (2026-10-28)
 
+> **Historical experiment record, not a current release specification.** The original plan, frozen parameters or baseline evidence are preserved below. References to the “shipped combination” mean the candidate at that time, not a shipped capability. The subsequent [sealed acceptance result](detfirst-acceptance-2026-11.md) failed; the combination was not enabled in the official release. The opened S set cannot serve as independent acceptance evidence for a revised combination. The original record and measurements below remain unchanged.
+
 det-first plan v4.1 requires two kinds of threshold to be frozen before the sealed acceptance set (S)
 is opened: the `SpeakerModel` calibration thresholds (D1.4-2) and the D2–D4 success thresholds (Q6).
 This note proposes both, plus the questions the user has to decide. **It uses the calibration/baseline

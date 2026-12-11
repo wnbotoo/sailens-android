@@ -10,60 +10,21 @@ studies collected getting there. For the model contract itself see [models.md](m
 
 ## 0. Scope
 
-This only records how the Qualcomm NPU runtime is wired, delivered, and diagnosed. Model assets and
-the GPU/NPU split are still under evaluation; `SailensRuntimeProfile.kt` is the source of truth for
-what actually runs where.
-The runtime `.so` files are **not in git** (large, re-fetchable); rebuild them after cloning per
-[§3](#3-local-build-and-install).
+**This is a developer reference for the experimental Qualcomm NPU runtime, not the official Sailens installation or release procedure.** Published Sailens v1.0.1 uses GPU inference; the default platform profile also does not select NPU. The optional JIT runtime is packaged only when explicitly enabled. Packaging it does not select the accelerator. See `SailensRuntimeProfile.kt` for the actual model configuration.
+
+Runtime binaries are not committed to Git. The local procedures below refer to the reference host. Historical cases describe their particular runtime versions, devices and configurations, not a current support claim.
 
 ---
 
 ## 1. Call chain (how the NPU is invoked)
 
-```
-SailensRuntimeProfile (a model configured with acceleratorBackend = NPU)
-  └─ LiteRtObstacleProvider.initialize() → initializeSession()   [obstacle/LiteRtObstacleProvider.kt]
-       │  (sem goes through LiteRtSemanticSegmentationModel → LiteRTSegmenter, same structure)
-       └─ LiteRtSessionFactory.create(sourceResolver, AcceleratorSelection)   [ml/session/]
-            └─ AcceleratorSelector.select(...)  ← EXPLICIT/PREFER/FIRST + fallback + trace label
-                 └─ (per-accelerator attempt, resolve its ModelSource, fall through on
-                     createOutputBuffers failure)
-                      └─ LiteRtCompiledModelFactory.create(...)  [ml/LiteRtCompiledModelFactory.kt]
-                           ├─ createNpuEnvironment(context)
-                           │    ├─ ensureNpuRuntimeDownloaded() → downloadLibrary() (no-op at
-                           │    │   install-time)
-                           │    ├─ check(isLibraryReady())
-                           │    └─ requireQualcommDispatchLibrary()  ← fail fast if dispatch .so
-                           │                                           is missing
-                           ├─ buildOptions(NPU) → CompiledModel.Options(NPU) + QualcommOptions
-                           └─ CompiledModel.create(...)
-                                ├─ (JIT) libLiteRtCompilerPlugin_Qualcomm.so compiles the .tflite
-                                │   into an HTP graph
-                                └─ tflite: Replacing N/N node(s) with delegate (DispatchDelegate)
-                                    → HTP
-       → LiteRtSession { run(), close() }; the provider only binds tensor indices and does pre/post
-```
+Semantic segmentation and object detection establish LiteRT CompiledModel sessions through `LiteRtSessionFactory`, `AcceleratorSelector` and `LiteRtCompiledModelFactory` in `sailens-runtime`. Model sources are resolved per accelerator attempt; individual model runners handle the tensor inputs and outputs. See [the model contract](models.md).
 
-Key points:
+The NPU path checks runtime readiness and the dispatch library before creating a session. The JIT compiler translates the model into an HTP graph, which is then executed through the dispatch delegate.
 
-- **Two layers of abstraction**: `ml/session/` is the **accelerator-agnostic** runtime layer —
-  `AcceleratorSelector` (selection + fallback + trace label), `LiteRtSession` (CompiledModel + IO
-  buffers + `run()`/`close()`), and `LiteRtSessionFactory` (which glues them). sem and det are left
-  with only pre/post and tensor binding. **A new CNN reuses this directly; a future VLM uses the
-  same `AcceleratorSelector.select(...)` with `build` swapped for LlmInference, without rewriting
-  fallback.**
-- **Model files are resolved per actual accelerator attempt**: `ModelSourceResolver` /
-  `ModelCatalog` map `(ModelType, Accelerator)` to a `ModelSource.Asset` or `ModelSource.File`;
-  falling back to another accelerator re-selects the corresponding model file, and the provider
-  reads tensor metadata from the source finally chosen.
-- **`acceleratorBackend`** is specified per model in `SailensRuntimeProfile.kt` (sem/det/VLM each
-  have their own). `acceleratorSelectionMode` defaults to `EXPLICIT` — a named backend that fails,
-  fails; there is no silent fallback, which makes problems locatable.
-- **`accelerator=NPU` as a label ≠ actually on the HTP.** It only means "NPU accelerator was
-  requested and initialized". Proof of really being on HTP is the `DispatchDelegate` line in
-  [§4](#4-diagnosis).
-- This uses LiteRT's **`CompiledModel` + `Accelerator`** API, **not** the TFLite `Interpreter` —
-  litert's bundled Interpreter dropped the delegate API, so QnnDelegate cannot be attached.
+- The default runtime profile selects GPU. An explicit backend failure must not be treated as successful use of that backend.
+- The trace label `accelerator=NPU` is not evidence that the entire graph executes on HTP. Check delegate coverage, logs and measurements; see [§4](#4-diagnosis).
+- This path uses CompiledModel rather than the TFLite Interpreter delegate API.
 
 ---
 
@@ -86,7 +47,7 @@ Two sets of `.so`, do not mix them up:
 
 - **JIT** (`_jit.zip`): carries the compiler plugin; the model compiles on-device on first run. The
   first frame is slow (see [case 5](#case-5-jit-compilation-is-slow-and-looks-like-a-hang)), and
-  **2.1.5 has no compile cache, so it recompiles every launch**. Good for debug.
+  historical LiteRT 2.1.5 experiments observed recompilation on each launch (not a claim about other versions). Good for debug.
 - **AOT** (`.zip`): dispatch-only; requires the model to be **offline** pre-compiled into a QNN
   context with O3, giving zero compilation at runtime (fastest, no first-frame stall). Good for
   release. (Planned.)
@@ -100,50 +61,21 @@ is essentially a no-op for install-time (`isLibraryReady()` returns true once in
 
 ## 3. Local build and install
 
-### Wiring (auto-detected when the directory exists)
+### Wiring and opt-in
 
-- `settings.gradle.kts`: only includes the runtime feature module if
-  `litert_npu_runtime_libraries_jit/` exists at the project root and the module has a
-  `build.gradle.kts`.
-- `app/build.gradle.kts`:
-  - adds `dynamicFeatures` only for runtime feature modules that exist locally
-  - adds `implementation(project(":litert_npu_runtime_libraries_jit:runtime_strings"))` only when
-    the `runtime_strings` module exists (it supplies the `dist:title` string; without it the bundle
-    fails with `title_... not found`)
-  - `implementation(libs.google.play.feature.delivery(-ktx))` (SplitInstall for downloadLibrary)
-  - `packaging { jniLibs { useLegacyPackaging = true } }` (**required** — see
-    [case 3](#case-3-extractnativelibsfalse--dispatch-library-cannot-be-loaded))
+The default `sailens.enableLitertNpuRuntime=false` excludes the optional Qualcomm runtime. For experiments, explicitly pass `-Psailens.enableLitertNpuRuntime=true` and prepare the complete `litert_npu_runtime_libraries_jit/` directory with `runtime_strings`, `qualcomm_runtime_v81`, `qualcomm_runtime_v79`, `qualcomm_runtime_v75`, `qualcomm_runtime_v73` and `qualcomm_runtime_v69`. Missing modules are a build error rather than a silently incomplete package.
 
-### Rebuilding the vendor folder (the `.so` are not in git)
+Obtain the runtime modules and permitted binaries from upstream archives matching the project's LiteRT version. Check module minSdk against the actual host (API 31 for the reference host; API 33 for official v1.0.1). The host uses legacy JNI packaging when NPU runtime packaging is enabled. To run inference on NPU, the experimental reference-host configuration must also explicitly select NPU and supply a compatible model.
 
-1. Download the **`litert_npu_runtime_libraries_jit.zip`** matching your litert version (GitHub
-   release) and extract it to the **project root**, producing `litert_npu_runtime_libraries_jit/`.
-2. Run `./litert_npu_runtime_libraries_jit/fetch_qualcomm_library_jit.sh` to pull the QNN runtime
-   (QAIRT SDK).
-3. **Patch minSdk**: set `minSdk` in `qualcomm_runtime_v81/build.gradle.kts` and
-   `runtime_strings/build.gradle.kts` to **= the base app's minSdk (34)** — the zip ships 31, and
-   bundletool requires ≥ base (see [case 6](#case-6-bundletool-reports-minsdk--base)).
+### Installing locally
 
-> For AOT, use `litert_npu_runtime_libraries.zip` (not _jit) + `fetch_qualcomm_library.sh`, and drop
-> `_jit` from the gradle paths.
+For a local experiment, build a debug bundle including the dynamic features and install its device-compatible APK set with bundletool:
 
-### Installing on a device (locally)
-
-Feature modules **are not in the base APK** (the APK from `assembleDebug` has no runtime `.so`).
-Locally, use a **universal APK** (ignores delivery conditions, fuses everything):
-
-```powershell
-adb uninstall com.sailens          # a clean reinstall is needed after changing packaging
-./gradlew :app:bundleDebug
-bundletool build-apks --mode=universal --bundle=app/build/outputs/bundle/debug/app-debug.aab --output=app-universal.apks
-bundletool install-apks --apks=app-universal.apks
+```bash
+./gradlew :app:bundleDebug -Psailens.enableLitertNpuRuntime=true
 ```
 
-- Android Studio's Run button works too, but you must tick `qualcomm_runtime_v81` under
-  **Run/Debug Configurations → "Dynamic features to deploy"** (otherwise only the base installs,
-  with no runtime).
-- Production: create a `Qualcomm_SM8850` device group in Play Console, upload the AAB to internal
-  testing, and installing via Play brings the runtime in at install time.
+The diagnostic commands below use the reference host package `com.sailens.reference`. Do not uninstall the official Sailens app (`com.sailens`) or erase user data to perform an experiment. Normal GPU builds do not require these runtime modules.
 
 ---
 
@@ -152,11 +84,11 @@ bundletool install-apks --apks=app-universal.apks
 ### QNN diagnostic marker (detailed profiling/dump)
 
 ```powershell
-adb shell run-as com.sailens touch files/litert_npu_diagnostics.enabled
-adb shell am force-stop com.sailens
+adb shell run-as com.sailens.reference touch files/litert_npu_diagnostics.enabled
+adb shell am force-stop com.sailens.reference
 # after running for a few seconds:
-adb exec-out run-as com.sailens tar -C files -cf - litert_npu_diagnostics > litert_npu_diag.tar
-adb shell run-as com.sailens rm files/litert_npu_diagnostics.enabled   # turn it off when
+adb exec-out run-as com.sailens.reference tar -C files -cf - litert_npu_diagnostics > litert_npu_diag.tar
+adb shell run-as com.sailens.reference rm files/litert_npu_diagnostics.enabled   # turn it off when
                                                                               # done; DEBUG+OPTRACE
                                                                               # is very slow
 ```
@@ -187,7 +119,7 @@ dumps IR JSON / DLC to `files/litert_npu_diagnostics/`.
      (case 4).
    - logcat has `No dispatch library` → same as #1.
 3. **Init hangs for ages and looks dead (no SIGABRT/crash)** → JIT first-frame compilation is slow:
-   turn diagnostics off, wait 20–30 s; or drop `optimizationLevel` to `PREPARE`; production uses AOT
+   turn diagnostics off, wait 20–30 s; or drop `optimizationLevel` to `PREPARE`; AOT is a possible experimental alternative
    (case 5).
 4. **`createOutputBuffers` crashes (`litert_compiled_model.h:1656/1620/495`)** → some int8 op fails
    CPU/GPU prepare. The retired seg model's INT8 `TransposeConv` is the classic case; the current
@@ -259,14 +191,14 @@ log per line) — this is **not a crash** (no SIGABRT). It is first-compile cost
 `O3` + diagnostic DEBUG/OPTRACE.
 **Fix**: for debug use `HTP_OPTIMIZE_FOR_PREPARE` (fastest compile), **do not enable the diagnostic
 marker** while testing, and **wait 20–30 s** after launch for the first frame to finish compiling.
-`PREPARE` optimizes inference less; production uses **AOT** (offline O3) to remove it entirely.
+`PREPARE` optimizes inference less; AOT is a possible experimental alternative to reduce initialization work.
 Three OptimizationLevels: `PREPARE` (fastest compile) < `INFERENCE` < `INFERENCE_O3` (fastest
 inference).
 
 ### case 6: bundletool reports minSdk < base
 
 `Modules cannot have a minSdkVersion lower than the base module`. The zip's modules ship
-minSdk=31; the base is 34. **Fix**: set the vendor modules' minSdk ≥ base. (And `title_... not
+minSdk=31; the base was 34 in that historical experiment. **Fix**: set the vendor modules' minSdk ≥ base. (And `title_... not
 found` → `app` must have `implementation(project(":...:runtime_strings"))`.)
 
 ### case 7 (measurement trap): the GPU's "1 ms" is fake
@@ -291,261 +223,37 @@ After installing (do it with diagnostics off first, and give the first frame tim
 
 ---
 
-## 7. Production release: AOT + AI Pack + Feature Delivery
+## 7. AOT + AI Pack + Feature Delivery (unimplemented delivery option)
 
-This section is "what to do at release time". Read [§7.1 architecture](#71-architecture-two-independent-delivery-lines)
-first, then follow [§7.5 checklist](#75-release-checklist).
-
-> **Sailens today vs the production target (know the gap)**
-> - **Today (debug works)**: models live in `app/src/main/assets/` (ride along with the APK, no
->   delivery); the runtime is the **JIT** dynamic feature (`litert_npu_runtime_libraries_jit`);
->   local install is `bundletool --mode=universal`; there is **no**
->   `device_targeting_configuration.xml` and **no** AI Pack.
-> - **Production target**: models are **AOT precompiled → AI Pack** (Play delivers the right one per
->   device); the runtime is **dispatch-only** Feature Delivery
->   (`litert_npu_runtime_libraries`, not _jit) + **device targeting**; installation goes through Play
->   (internal/production). §7.2–7.4 below are how you move from today to the target.
+These are technical considerations for experimental NPU delivery, **not the official release process, shipped capabilities or a committed roadmap**. Current public distribution is independent of Google Play.
 
 ### 7.1 Architecture: two independent delivery lines
 
-| What is delivered | How it is packaged | How it is delivered |
-|---|---|---|
-| **Models** (AOT compile output / or .tflite) | AI Pack (`com.android.ai-pack`, `assetPacks`) | Play AI Pack (install-time / fast-follow / on-demand) |
-| **Runtime libraries** (dispatch + QNN HTP) | dynamic feature (`com.android.dynamic-feature`, `dynamicFeatures`) | Play Feature Delivery (install-time, conditioned on device group) |
-
-Both lines rely on **device targeting** (`device_targeting_configuration.xml` + device groups) so
-Play sends each device the right artifact (right HTP version + right compile output).
+Manage AOT-compiled models separately from device-specific dispatch runtimes. AI Packs and dynamic features are possible delivery mechanisms; both require device matching and version-contract validation.
 
 ### 7.2 AOT model compilation (offline, Python)
 
-Purpose: precompile the `.tflite` with O3 into a per-SoC QNN context, so there is **zero compilation
-at runtime** (removes the ~11 s first frame and every relaunch's recompile — see
-[case 5](#case-5-jit-compilation-is-slow-and-looks-like-a-hang)).
-
-Official tutorial (follow it):
-**[LiteRT AOT Compilation Colab](https://github.com/google-ai-edge/litert-samples/blob/main/compiled_model_api/colab/LiteRT_AOT_Compilation_Tutorial.ipynb)**.
-Core API (`ai_edge_litert.aot`):
-
-```python
-from ai_edge_litert.aot import aot_compile as aot_lib
-from ai_edge_litert.aot.vendors.qualcomm import target as qnn_target
-from ai_edge_litert.aot.ai_pack import export_lib as ai_pack_export
-
-# 1) compile for the target SoC (multiple targets at once: 8 Elite Gen5 = SM8850, plus v79/v75...)
-compiled_models = aot_lib.aot_compile(
-    tflite_model_path,
-    target=qnn_target.Target(soc_model="SM8850"),   # pass a target list for multiple SoCs
-)
-
-# 2) export as an AI Pack (for §7.3 packaging/delivery)
-ai_pack_export.export(compiled_models, ai_pack_dir, ai_pack_name="my_model", litert_model_name="my_model.tflite")
-```
-
-Notes:
-
-- **AOT supports partial delegation**: subgraphs the HTP cannot take fall to CPU/GPU automatically
-  (same idea as `Options(NPU,GPU)`).
-- One compile run can cover several Snapdragon generations (SM8850/8750/...), exported into the same
-  AI Pack; Play sends each device its match.
-- Output goes into the AI Pack; it also generates `device_targeting_configuration.xml` (needed in
-  §7.4).
+Evaluate upstream LiteRT AOT tools, target SoCs and QNN versions. Historical JIT observations do not establish AOT compatibility.
 
 ### 7.3 Delivering models with an AI Pack
 
-The directory produced by `ai_edge_litert.aot.ai_pack.export` *is* an AI Pack module:
-
-```
-my_app/
-  ai_packs/
-    my_model/        # build.gradle.kts: plugins { id("com.android.ai-pack") }
-    my_model_mtk/    #                    aiPack { packName="my_model"; dynamicDelivery { deliveryType="on-demand" } }
-```
-
-Wiring:
-
-```kotlin
-// settings.gradle.kts
-include(":ai_packs:my_model")
-
-// app/build.gradle.kts → android { }
-assetPacks.add(":ai_packs:my_model")
-```
-
-Fetching the model at runtime (`AiPackModelProvider` + `ModelSelector`, choosing the right compile
-output for the device's capabilities):
-
-```kotlin
-val qualcommNpuModelProvider = AiPackModelProvider(context, "my_model", "model/my_model.tflite") {
-    buildSet {
-        if (accelerator == Accelerator.NPU && NpuCompatibilityChecker.Qualcomm.isDeviceSupported())
-            add(Accelerator.NPU)
-    }
-}
-val model = ModelSelector(cpuGpuModelProvider, qualcommNpuModelProvider, /* ... */).selectModel(env)
-val compiledModel = CompiledModel.create(model.getPath(), CompiledModel.Options(model.getCompatibleAccelerators()), env)
-```
-
-`deliveryType`: `install-time` (ships with install) / `fast-follow` (background fetch right after
-install) / `on-demand` (fetch on use). For a blind-navigation app's realtime models, prefer
-**install-time** (usable the moment the app opens).
-
-> When wiring this into Sailens, replace `ModelSourceResolver`: the default implementation returns
-> `ModelSource.Asset`, while an AI Pack implementation can return
-> `ModelSource.File(AiPackModelProvider...getPath())`. `AcceleratorSelector`'s policy can converge
-> with `ModelSelector` (both are "pick a backend/model per device") — exactly the seam
-> [§1's abstraction](#1-call-chain-how-the-npu-is-invoked) was left for.
+If adopted, validate asset availability, version integrity, installation and failure behavior. The host currently owns model-source configuration.
 
 ### 7.4 Feature Delivery runtime + device targeting
 
-Runtime libraries (dispatch + QNN) use the **dispatch-only** package
-(`litert_npu_runtime_libraries`, **not** _jit; AOT needs neither the compiler plugin nor that 85 MB
-prepare library). Wiring is as in [§3](#3-local-build-and-install), but the **app build.gradle adds
-device targeting**:
-
-```kotlin
-// app/build.gradle.kts → android { }
-bundle {
-    deviceTargetingConfig = file("device_targeting_configuration.xml")   // copied from the generated AI Pack
-    deviceGroup {
-        enableSplit = true        // split by device group; each device only gets its generation's runtime
-        defaultGroup = "other"
-    }
-}
-```
-
-- `device_targeting_configuration.xml` defines the device groups (e.g. `Qualcomm_SM8850` → which
-  SoCs); the vendor module manifest's `device-group` condition refers to it. **This is the real fix
-  for the "bundletool: device-group not defined" warning** — the local universal APK sidesteps it,
-  but production must have it.
-- Device groups can also be created/managed in **Play Console** (by SoC, RAM, etc.), either instead
-  of or alongside the XML.
+Play delivery would need validation of device groups, runtime matching and installation behavior. A local universal APK experiment is not evidence of correct Play delivery.
 
 ### 7.5 Release checklist
 
-1. [ ] AOT compile the models (§7.2) for every SoC you support, exported to an AI Pack.
-2. [ ] Wire the AI Pack (§7.3): `ai_packs/` module + `assetPacks.add(...)` + settings include.
-3. [ ] Switch the runtime to **dispatch-only** (`litert_npu_runtime_libraries`, not _jit);
-       `dynamicFeatures` + `runtime_strings` dependency + each module's `minSdk = base`.
-4. [ ] `packaging { jniLibs { useLegacyPackaging = true } }` (otherwise the dispatch library cannot
-       be dlopened — see [case 3](#case-3-extractnativelibsfalse--dispatch-library-cannot-be-loaded)).
-5. [ ] `bundle { deviceTargetingConfig=...; deviceGroup { enableSplit=true } }` + copy in
-       `device_targeting_configuration.xml` (§7.4).
-6. [ ] Code: provide an AI Pack `ModelSourceResolver` returning
-       `ModelSource.File(AiPackModelProvider.getPath())`; use `model.getCompatibleAccelerators()`
-       for Options.
-7. [ ] `./gradlew :app:bundleRelease` → upload the AAB to **Play Console internal testing**.
-8. [ ] On a target device (installed via Play), confirm `DispatchDelegate`, non-empty `dlc/`, and no
-       `No dispatch/compiler` errors per [§6](#6-verification-checklist-confirm-you-are-really-on-htp).
-9. [ ] Measure steady-state latency with diagnostics off (AOT should have no first-frame stall, and
-       inference close to AI Hub numbers).
-10. [ ] R8/release smoke test: JNI binds by name and LiteRT reflection only shows up at runtime (see
-        AGENTS.md).
+Production NPU delivery has not been implemented. Before considering it, validate model accuracy, delegate coverage, real-device latency, installation, failure handling and model/runtime redistribution terms. Follow the official distribution repository's release process for any product change.
 
-> The Play Console side (uploading the AAB, internal testing track, device group UI, staged rollout)
-> is Play process — see the [PODAI docs](https://developer.android.com/google/play/on-device-ai) and
-> [Feature Delivery](https://developer.android.com/guide/playcore/feature-delivery).
+## 8. Future work
 
----
-
-## 8. TODO / next
-
-- **Split by build type**: debug→JIT (`_jit` module + `PREPARE`), release→AOT (dispatch-only + AI
-  Pack + O3), switching `dynamicFeatures` / `optimizationLevel` / asset source per buildType.
-- **Move models from assets to an AI Pack** (§7.3), replacing `ModelSourceResolver` so the same
-  session creation path loads a `ModelSource.File`.
-- **VLM on NPU**: the NPU's real home (large models), for on-device scene description / VQA; reuses
-  the `AcceleratorSelector` layer + runtime delivery infrastructure, coexisting with the realtime
-  vision pipeline (additive, not a replacement).
-- **Make the `accelerator=NPU` label trustworthy**: today it only reflects the *request* and does
-  not prove HTP; feed whether `DispatchDelegate` landed back into the trace.
-- **Inference pipeline optimization**: obstacle output on a zero-copy handle (matching sem),
-  float→int8 quantization pushed down to native, and an `InferencePipeline` layer to funnel
-  pre/run/read/post plus timing.
-
----
+Development priorities are tracked in [ROADMAP.md](../ROADMAP.md), not in a parallel task list here.
 
 ## 9. VLM engine (scene description)
 
-On-demand "describe what is in front of me" is a **separate**, low-frequency path from the realtime
-sem/det chain (seconds, not per frame). The VLM does not use `CompiledModel`/`run()` (it needs
-tokenization, image encoding, and autoregressive decoding), so it has its own runtime — but it
-**reuses the same accelerator selection policy** (`AcceleratorSelector`).
-
-### Architecture (skeleton landed, compiles)
-
-```
-domain: SceneDescriber (initialize / describe(frame, prompt?) / release)   ← app depends only on
-                                                                             this, no litert
-  └─ data/.../ml/vlm/LiteRtVlmEngine : SceneDescriber
-       ├─ AcceleratorSelector.select(...) { accel -> runtimeFactory.create(...) }   ← reuses
-       │                                                                              selection +
-       │                                                                              fallback
-       └─ VlmRuntime(seam): generate(prompt, image) → String   ← isolates the LLM library call; the
-            │                                                     engine never depends on GenAI
-            │                                                     directly
-            └─ UnavailableVlmRuntimeFactory (default): isReady=false, initialize() throws → the app
-                                                       hides the "describe" entry point
-```
-
-The default `UnavailableVlmRuntimeFactory` lets the engine be **gracefully unavailable when no model
-is wired**, without affecting build or runtime. Wiring a VLM = providing a real `VlmRuntimeFactory`
-+ a model bundle, injected into `LiteRtVlmEngine`.
-
-### A MediaPipe LLM Inference adapter (works as written)
-
-```kotlin
-// app/build.gradle.kts: implementation("com.google.mediapipe:tasks-genai:0.10.27")
-import com.google.mediapipe.tasks.genai.llminference.*
-import com.google.mediapipe.framework.image.BitmapImageBuilder
-
-class MediaPipeVlmRuntimeFactory : VlmRuntimeFactory {
-    override fun isAvailable(context: Context) =
-        runCatching { Class.forName("com.google.mediapipe.tasks.genai.llminference.LlmInference"); true }.getOrDefault(false)
-
-    override fun create(context: Context, config: VlmModelConfig, accelerator: Accelerator): VlmRuntime {
-        // ⚠️ MediaPipe tasks-genai backends are currently CPU/GPU. Getting a VLM truly onto the NPU
-        // means LiteRT-LM / Qualcomm Genie (still evolving). Here NPU is mapped to GPU for now; or
-        // just throw and let AcceleratorSelector fall back to GPU/CPU.
-        val backend = if (accelerator == Accelerator.CPU) LlmInference.Backend.CPU else LlmInference.Backend.GPU
-        val options = LlmInference.LlmInferenceOptions.builder()
-            .setModelPath(config.modelPath)
-            .setMaxTokens(config.maxTokens)
-            .setMaxNumImages(1)
-            .setPreferredBackend(backend)
-            .build()
-        return MediaPipeVlmRuntime(LlmInference.createFromOptions(context, options), config)
-    }
-}
-
-private class MediaPipeVlmRuntime(
-    private val llm: LlmInference,
-    private val config: VlmModelConfig,
-) : VlmRuntime {
-    override fun generate(prompt: String, image: ImageFrame?): String {
-        val sessionOptions = LlmInferenceSession.LlmInferenceSessionOptions.builder()
-            .setTopK(config.topK)
-            .setTemperature(config.temperature)
-            .setGraphOptions(GraphOptions.builder().setEnableVisionModality(image != null).build())
-            .build()
-        LlmInferenceSession.createFromOptions(llm, sessionOptions).use { session ->
-            session.addQueryChunk(prompt)
-            if (image != null) session.addImage(BitmapImageBuilder(image.toBitmap()).build())  // needs YUV→Bitmap
-            return session.generateResponse()  // use generateResponseAsync(listener) for streaming
-        }
-    }
-    override fun close() = llm.close()
-}
-```
-
-- `image.toBitmap()` needs a YUV_420_888 → `Bitmap` conversion you write (reuse the native
-  preprocessing path or `YuvImage`).
-- The model bundle (`.task`) is delivered via [§7.3 AI Pack](#73-delivering-models-with-an-ai-pack);
-  set `config.modelPath` from `AiPackModelProvider.getPath()`.
-- For a VLM genuinely on the NPU, use **LiteRT-LM** (`com.google.ai.edge.litert:litert-lm`,
-  Qualcomm Genie backend) and write another `VlmRuntimeFactory` — the engine and domain do not
-  change.
-- **The VLM is additive, not a replacement** for realtime obstacle avoidance: realtime stays on
-  sem/det, and the VLM only runs when the user asks.
+The platform provides interfaces and infrastructure in `sailens-vlm` and `sailens-describe`, with no concrete usable VLM backend by default. Scene description is not shipped in official Sailens v1.0.1. A particular runtime, model and accelerator path must be implemented and validated separately. Historical integration snippets are not an implemented dependency or API contract.
 
 ---
 

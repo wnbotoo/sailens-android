@@ -2,10 +2,7 @@
 
 # Sailens repository and distribution model
 
-> Status: **Android product identity implemented; GitHub repository rename pending.** Sailens
-> Android uses the reference-host identity described here, and the first-party distribution uses
-> the Sailens product identity in code. The distribution repository is renamed in place only after
-> final validation.
+Sailens Android is the model-neutral platform and reference host. The first-party Sailens application is publicly distributed from [sailens-app](https://github.com/wnbotoo/sailens-app), with its own release tags and manifests. The platform on main may be ahead of the released app.
 
 ## 1. Decision
 
@@ -18,13 +15,12 @@ Sailens has one Android platform and one first-party Android distribution.
 - model-neutral and zero-weights;
 - nine reusable `sailens-*` libraries plus a thin reference host;
 - the place where reusable capabilities, safety behaviour, runtime abstractions and shared UI live;
-- buildable and installable for development and BYO-model validation, but **not the application that
-  Sailens intends to publish to an app store**.
+- buildable and installable for development and BYO-model validation, but **not the official end-user distribution**.
 
 **Official Sailens Android distribution — `wnbotoo/sailens-app`**
 
 - the first-party application maintained by Sailens for end users;
-- the application that is intended to be published under the product name **Sailens**;
+- published under the product name **Sailens** via [GitHub Releases](https://github.com/wnbotoo/sailens-app/releases); maintained free and permanently non-commercial;
 - a thin host over Sailens Android, consumed through an exact git-submodule pin and Gradle composite
   build;
 - owns the official model bundle, product identity, capability expectations, release configuration,
@@ -40,9 +36,9 @@ The governing rule is:
 > **Sailens Android implements capabilities. The official Sailens app selects, packages and releases
 > them as the product.**
 
-## 2. Target naming and Android identity
+## 2. Naming and Android identity
 
-The accepted target is:
+The current identity is:
 
 | Role | Repository | Product/repository name | Android namespace | applicationId | Store product |
 |---|---|---|---|---|---|
@@ -53,7 +49,7 @@ The Kotlin/Android namespace remains `com.sailens` in both repositories. Namespa
 `applicationId` solve different problems; changing the product identity does **not** justify a
 package move.
 
-"YOLO" is no longer part of the long-term product identity. It remains where it is technically and
+"YOLO" is not part of the product identity. It remains where it is technically and
 legally relevant: model provenance, model-specific compatibility, attribution and licence records.
 
 ## 3. Responsibility boundary
@@ -101,7 +97,7 @@ its own static preflight. `App.kt` only injects the spec, so it never has to dif
 The nine Gradle library modules are **architecture, compile, dependency, test and native boundaries**.
 They are not a promise that nine public Maven artifacts exist.
 
-For the current phase, the official app consumes Sailens Android from source:
+The official app consumes Sailens Android from source:
 
 ```text
 sailens-app
@@ -112,7 +108,7 @@ sailens-app
 The exact Sailens Android commit is the platform version boundary for a product build. The official
 application has its own product release version/tag.
 
-This remains the preferred relationship through the first public Sailens releases because it:
+This is the maintained relationship because it:
 
 - makes a release reproducible at an exact platform commit;
 - exposes API drift immediately at compile time;
@@ -139,7 +135,7 @@ Gradle module should be published one-for-one.
 Sailens Android remains Apache-2.0 and ships no model weights.
 
 The official distribution currently remains AGPL-3.0 because of its bundled models and related
-licensing decisions. Renaming the product from "YOLO Edition" to "Sailens" does not erase model,
+licensing decisions. Product branding does not erase model,
 dataset, attribution or corresponding-source obligations.
 
 If the official model bundle changes in the future, the distribution licence can be re-evaluated
@@ -157,10 +153,7 @@ separately. That does not change the platform licence automatically.
 
 ### Official Sailens app
 
-- keep the existing fresh-root repository history; do **not** delete and recreate it merely for the
-  rename;
-- rename the current distribution repository in place to `sailens-app` after final validation;
-  preserve the existing fresh-root history and do not recreate the repository;
+- preserve the published history of `sailens-app`; do not delete or recreate the repository or retarget published release tags;
 - each product release pins an exact Sailens Android `main` commit;
 - release metadata should also record the bundled model versions/hashes and provenance.
 
@@ -194,9 +187,9 @@ Sailens v1.x.y
 This identity does **not** change the nine-module architecture, package names, composite-build
 mechanism or capability model.
 
-## 8. Non-goals of the positioning change
+## 8. Scope of this contract
 
-This decision does not:
+This repository relationship does not:
 
 - publish Sailens libraries to Maven;
 - turn Sailens Android into an app-store product;

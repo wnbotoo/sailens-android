@@ -2,16 +2,16 @@
 
 # Trace / Replay 工作流
 
-## 目标
+## 用途
 
-为 `Sailens` 建立一条最小可用的“可观测 -> 可回放 -> 可评估”链路，避免双模型调参只能凭主观体验判断效果。
+本文记录开发者诊断与回放流程，便于依据记录分析双模型管线的性能与行为，而非依靠主观体验。当前平台分支的 trace 字段可能晚于正式发行 APK；分析时应记录代码、模型与设备版本。
 
-## 当前已落地能力
+## 当前实现
 
 详细指标含义、计算方式和调优判断见 [`trace_metrics_guide.zh-CN.md`](trace_metrics_guide.zh-CN.md)。
 
 - `StartSceneAnalysisUseCase` 会在每次分析会话开始时创建一个新的 `sessionId`
-- 每帧都会记录 `frame trace`：
+- 被记录的完整管线结果包含以下 `frame trace` 字段（分析前拒绝的过期帧不属于完整管线结果）：
   - `sequenceNumber`
   - `frameTimestamp`
   - `frameWidth` / `frameHeight`
@@ -57,7 +57,7 @@
     - `qualificationFrameCounts`
     - `guidanceAlertCounts`：会话收录的告警，以及这些记录是否齐全
     - `safetyTimeline`：各安全状态在窗口内持续了多久、状态未知的时长，以及状态记录是否齐全
-- `SceneAnalysisView` 已接入正式入口：
+- Debug 诊断界面提供以下入口（不是正式版用户功能）：
   - `Trace sessions` 页面：查看已存储 session 列表
   - `Trace replay report` 页面：查看指定 session 的详细指标
   - 可从页面中刷新 trace 会话列表
@@ -92,7 +92,7 @@
 ## 当前用途
 
 这批数据当前可以支持：
-1. 在 App 内通过正式 session list / report 页面查看最近 trace 的关键性能指标
+1. 在 App 内通过 debug session list / report 页面查看最近 trace 的关键性能指标
 2. 观察真实会话下的平均时延 / p95 时延
 3. 估算 `DROP_OLDEST` 下的帧丢失情况
 4. 对比不同模型尺寸、delegate、阈值和 pipeline 策略
@@ -100,11 +100,6 @@
 6. 将原始 JSONL 分享到电脑、标注工具或批量评估脚本
 7. 在实时运行时提前观察预算是否被击穿
 
-## 下一步建议
+## 使用边界
 
-1. 为 replay 输出增加批量对比能力：
-   - 多 session 汇总
-   - baseline vs experiment A/B 对比
-   - 阈值告警（如 `p95TotalPipelineMs`、`droppedFrames`）
-2. 采集真实场景 trace 基线
-3. 持续用双模型配置做 A/B 对比
+Trace 回放根据已有事件重建统计与安全状态，不等于重新运行相机画面上的模型。需要复跑图像或验证提示时，应使用 [Field capture](field-capture.zh-CN.md) 对应的采集数据及实验流程。对照实验需记录构建版本、模型、设备、场景及配置，缺失字段不能解释为零故障。分享日志前检查其中的敏感信息；不要公开未经脱敏的现场录制。未来工作见 [ROADMAP.md](../ROADMAP.md)。

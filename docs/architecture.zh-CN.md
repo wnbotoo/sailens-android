@@ -2,21 +2,18 @@
 
 # Sailens 架构
 
-> 状态：**已定案并完成实施。**9-module 平台结构与 source-consumed distribution 关系都已经
-> 进入 main。§11 继续保留为 migration history，而不是未完成事项列表。重构完成后的仓库/产品
-> 定位单独定义在 [distribution-model.zh-CN.md](distribution-model.zh-CN.md)。
+本文是 Sailens Android 模型中立平台与参考宿主的架构参考，描述本分支代码，而不是每个正式 APK 已发布的功能。官方 App pin 精确平台提交；已发布的版本以[发版记录](https://github.com/wnbotoo/sailens-app/releases)为准。仓库职责见 [distribution-model.zh-CN.md](distribution-model.zh-CN.md)。
 
 ## 1. 摘要
 
-Sailens 是 **Smart AI Lens**：采集（今天是相机，未来可以是语音）→ pipeline → AI 结果
-→ 输出。面向盲人和低视力用户的导航辅助是它的第一个应用，但不是可复用代码本身的身份。
+Sailens（Smart AI Lens）：相机采集 → 感知管线 → AI 结果 → 输出。首个公开应用尝试为盲人和低视力人士步行时提供额外环境提示。Guidance 是实验性辅助能力，不是导航或安全保证。
 
-目前有两条产品 pipeline：
+平台定义两个独立配置的 pipeline：
 
-- **Guidance** —— 连续运行，用于导航安全。语义分割必需，检测可选。
-- **Describe** —— 按需运行。VLM 用于回答“眼前有什么”或针对当前画面回答问题。
+- **Guidance**：持续感知并提供补充性的步行环境提示。语义分割必需，目标检测可选。
+- **Describe**：按需场景描述框架。取图、请求策略和输出接口已存在；正式 App 尚未发布具体 VLM 后端及经过产品验证的描述功能。
 
-平台接受全部四种产品组合：
+平台允许以下四种配置：
 
 | Guidance | Describe | 是否合法 |
 |---|---|---|
@@ -33,68 +30,26 @@ application-level contract。
 消费。官方发行仓库为 `sailens-app`。产品命名与仓库职责
 见 [distribution-model.zh-CN.md](distribution-model.zh-CN.md)。
 
-## 2. 目标与非目标
+## 2. 架构原则
 
-### 目标
+- 可复用能力与产品 identity、模型权重分离。
+- Guidance 与 Describe 独立配置，分别拥有可用性与运行时状态（§5.2）。
+- 具体 runtime 可选，避免仅 Guidance 的构建引入 VLM 依赖。
+- 保持许可边界及 §6.5、§6.9、§12 的性能与验证约束。
+- 平台和官方发行版均保持可构建，库 API 边界明确。
+- 仅在存在真实的编译、依赖、测试、native 或 API 边界时拆分 module；不为假想需求引入通用 pipeline graph 或发布 Maven。
 
-- 用普通 source dependency 替代 Sailens Android 与官方发行版之间原来的 fork-and-merge。
-- 从横向 Clean Architecture 技术层，转为围绕稳定产品边界和 runtime 边界组织代码。
-- Guidance 与 Describe 可以独立配置，各自由自己的静态可用性和自己的 runtime state 决定是否
-  呈现（§5.2）。
-- 重型 concrete runtime 保持可选；不能因为 shell 知道 Describe 存在，就让不使用 VLM
-  的应用也被迫带上 VLM runtime。
-- 许可证边界与依赖图一致。
-- 保留 §6.5 和 §6.9 中列出的现有性能性质。
-- 每一步迁移结束后 A、B 都保持可构建。
-- 显式控制 library public API，而不是让所有 Kotlin 符号默认暴露。
+未来工作见根目录 [ROADMAP.md](../ROADMAP.md)，不代表当前已实现的功能。
 
-### 非目标
+## 3. 职责分离
 
-- 通用 pipeline graph、plugin discovery 或可配置 DAG。
-- 为假想产品提前设计一个通用 AI Lens SDK。
-- 当前阶段发布到 Maven 或引入 library artifact versioning；只有外部 SDK surface 与独立
-  consumer 真正需要时才重新评估。
-- 在本次重构中实现 Voice / ASR。
-- 在真正 VLM runtime 出现前确定最终 GPU 仲裁策略。
-- 把每个逻辑边界都做成 Gradle module。只有独立 compile、dependency、test、native 或
-  public-API boundary 有价值时才拆 module。
-- 行为变更；唯一例外是第 10 步明确标出的 pipeline availability 行为。
+现有架构将可复用的采集、推理、视觉、输出机制与产品策略分离。官方发行版从源码消费平台，而不是维护平行实现。Taxonomy 的数据集事实不等于 Guidance 的解释；输出送达机制不持有产品策略；各 native library 独立注册 JNI。模型配置、感知决策和呈现因此可分别验证。
 
-## 3. 重构前的代码结构
-
-这是下面的迁移计划要替换掉的起点。当时有六个主要 module，主要按技术层拆分：
-
-~~~text
-:domain         (无依赖)
-:data           → :domain
-:camera         → :domain, :ux
-:presentation   → :camera, :domain, :ux
-:ux             (无依赖)
-:app            → 全部
-~~~
-
-这个结构对单一应用能工作，但产品已经演进出两条不同 pipeline，因此一些边界开始落错位置：
-
-| 项目 | 问题 |
-|---|---|
-| ClassMapper | 把数据集事实和导航判断混在一起 |
-| FrameTrace | 明显是 Guidance 专属，却放在宽泛 domain 层 |
-| ObstacleDetection.category | Guidance 分类直接泄漏到 detector 输出 |
-| SegmentationOutput.analysisStats | 通用 inference 输出里已经带了导航统计 |
-| libsailens_ml.so | 通用预处理与导航 kernel 共用一个 native 库 |
-| :camera → :domain | 复用 capture 会连整个导航 domain 一起拖进来 |
-| :presentation | Guidance UI、共享输出设备、app shell 与未来 Describe UI 混在一起 |
-
-另外还有一个 JNI 迁移风险：当前 native 方法通过静态 Java JNI symbol name 绑定。移动
-Kotlin class 可能编译完全成功，却只在第一次调用 native 方法时崩溃。
-
-迁移基线：**171 个 unit test**。测试必须跟代码一起迁移，总数不能无声下降。
-
-## 4. 目标结构
+## 4. 模块结构
 
 ### 4.1 Gradle modules
 
-初始目标是 **9 个 library module + 1 个 reference app**：
+平台包含 **9 个 library module + 1 个 reference app**：
 
 | Module | 职责 |
 |---|---|
@@ -106,8 +61,8 @@ Kotlin class 可能编译完全成功，却只在第一次调用 native 方法�
 | sailens-output | TTS、audio focus、读屏检测、haptic primitive、speech routing mechanism、clause buffering |
 | sailens-guidance | 导航逻辑：NavigationSemantics、fused semantic kernel、连通性、安全分析、事件、cooldown、tracking、depth、sensor、trace/replay、送达协议（所有输出都经端口，端口只用 Guidance 自己的类型） |
 | sailens-describe | Describe 产品逻辑：prompt policy、snapshot freshness、请求调度、use case/controller |
-| sailens-shell | 可复用 Sailens presentation/composition：root Compose、navigation、settings、design system、Guidance UI、未来 Describe UI、diagnostics/about、DI 聚合、送达端口的 Android 实现 |
-| app | A 的薄 Android host：Application、MainActivity、manifest/window ownership、身份和 edition config |
+| sailens-shell | 可复用 Sailens presentation/composition：root Compose、navigation、settings、design system、Guidance UI、Describe UI、diagnostics/about、DI 聚合、送达端口的 Android 实现 |
+| app | 薄 Android 参考宿主：Application、MainActivity、manifest/window ownership、身份和 edition config |
 
 目标中**没有独立 sailens-ux 或 sailens-guidance-ui Gradle module**。它们的逻辑边界继续作为
 sailens-shell 内部 package 存在。
@@ -599,7 +554,7 @@ dependencyResolutionManagement {
 }
 ~~~
 
-B 消费例如：
+官方 App 消费例如：
 
 ~~~kotlin
 implementation("com.sailens:sailens-shell")
@@ -616,197 +571,82 @@ composite build 已经是落地架构的一部分，并已用真实 Android reso
 
 ## 8. 许可证与仓库边界
 
-- Sailens Android 继续是 Apache-2.0，且不提交 model weights。
-- 官方发行版当前继续是 AGPL-3.0，自行持有 model weights 与 distribution-specific notice。
-- 仓库依赖图，而不是共享 source history，是代码边界。
-- Cityscapes dataset/model distribution terms 仍然是单独的 release 问题，本次重构不决定。
+- Sailens Android 采用 Apache-2.0，不提交模型权重。
+- 官方发行版按当前打包模型采用 AGPL-3.0，并保持免费、永久非商业。模型和数据集条款（包括 Cityscapes 限制）独立于平台代码许可；详见[官方发行仓库](https://github.com/wnbotoo/sailens-app)。
+- 仓库依赖图而不是共同 source history 是代码边界。
+- 已公开 main 历史保持 append-only，保留正式版本提交和 tag 的可复现性，不重写平台历史或重建发行仓库。
 
-A 已发布的 main history 继续 append-only。取消 fork 关系**不是**重写
-sailens-android/main 的理由。
+## 9. 发行与实现边界
 
-官方发行版在停止作为 fork 时已经切换到 fresh history。后续保留这段历史并原地 rename
-仓库；不要仅为了产品改名而删除/重建。
+官方 App 是薄源码 consumer，不是 fork。产品模型与配置归发行版；参考宿主使用 `app/src/main/assets/` 下被忽略的本地模型文件。不再有独立的 domain、data、presentation、ux 或 guidance-ui Gradle module，其职责由 §4.1 的模块承接。
 
-## 9. 会消失的东西
+## 10. 发行职责
 
-B 中：
-
-- merge=ours fork machinery；
-- upstream sync recipe 与 disabled push remote；
-- “两边零代码差异”不变量；
-- 只为维护 fork merge-base 存在的 repository convention。
-
-A 中：
-
-- data/src/main/assets 作为 BYO 路径（第 10/11 步已移到 app/src/main/assets）；
-- 新替代方案验证后，旧 mlModelBinding；
-- 代码迁移完成后，旧 :domain、:data、:presentation、:ux modules。
-
-目标中没有单独 sailens-ux 或 sailens-guidance-ui module。
-
-## 10. 待办 release item 的归属
-
-| Item | Home |
+| 职责 | 归属 |
 |---|---|
-| 移除 LiteRT 依赖链带来的未使用 dataSync foreground service | 放在能安全移除它的最低 module；先验证 manifest propagation，再确定最终归属 |
-| privacy policy | 各 app |
-| safety disclaimer / first-run | sailens-shell，按 configured pipeline 选择 |
-| release signing | 各 app |
-| Cityscapes non-commercial/distribution 结论 | B / model distribution decision |
+| 首次使用安全须知及共享无障碍行为 | sailens-shell |
+| 可复用的相机、推理、感知和 runtime 契约 | Sailens Android |
+| 产品要求、隐私政策、模型及许可义务 | 官方发行版 |
+| 签名、版本 tag、精确发行物验证与发布 | 官方发行版 |
 
-## 11. 迁移计划
+首个公开版本已经发布。以上是持续维护职责，不是尚未完成的首发任务；发行策略与操作流程见[官方发行仓库](https://github.com/wnbotoo/sailens-app)。
 
-实现仍然保留 11 个较小的 **step**，因为这样更利于控制依赖移动、组织 commit 和定位 regression。
-但 step 不再等同于“必须停下来等人工 review”。
+## 11. 维护验证
 
-每个 step 做完后，立即跑能证明当前 tree 自洽的 targeted build/tests。只要通过，就直接在同一个
-gate 内继续下一步。只有到下面 5 个 **review gate** 才停下来做人审。如果中间检查失败，就在
-当前 gate 内修复，而不是把一个半迁移状态交出来。
+变更必须保持既有依赖图，并在实际受影响的边界验证。平台变更仅在发行版 pin 相应精确提交并通过自身验证后才成为产品变更。历史迁移步骤不是待办事项。
 
-| # | Implementation step | Review gate |
-|---|---|---|
-| 1 | JNI 改成 RegisterNatives，并在挪 package 前补 binding + array-kernel contract coverage | **G1 — native safety foundation** |
-| 2 | 抽 sailens-shell；root Compose/navigation/settings/design/Guidance UI **以及 camera permission rationale UI** 进入 shell；camera 改为只暴露权限状态/请求 primitive，解除对 :ux 的依赖；Application/MainActivity 留在 app | **G2 — app/composition foundation** |
-| 3 | B 变成薄 composite-build consumer；移除 B 的 fork-only guardrail，不删除 A 的 append-only 规则 | G2 |
-| 4 | 抽 sailens-core 与 sailens-camera；引入 FrameSource + FrameSnapshotProvider；验证 camera 仍不依赖 shell/design UI | G2 |
-| 5 | 抽 sailens-runtime；拆 native runtime preprocessing | **G3 — vision/Guidance runtime** |
-| 6 | 抽 sailens-vision；Taxonomy / NavigationSemantics 拆分并加入 TaxonomyId 校验；拆 vision native | G3 |
-| 7 | 导航逻辑迁到 sailens-guidance；Guidance presentation 只进 shell；拆 Guidance native | G3 |
-| 8 | 抽 sailens-output；把 arbitration primitive 显式化，同时保持当前行为 | **G4 — output + Describe** |
-| 9 | 抽 sailens-vlm 与 sailens-describe；prompt/snapshot/scheduling policy 迁入 Describe | G4 |
-| 10 | **行为变更：**实现 configured/expected/static-availability/runtime-state model、fatal static-configuration handling 与合法 zero-pipeline state | **G5 — capability semantics + closeout** |
-| 11 | 更新 README、AGENTS.md、models.md asset 路径、B 文档与所有 architecture reference | G5 |
+### 11.1 按边界验证
 
-### 11.1 Review gates
+- Native：在 arm64 真机验证注册、数组内核及真实 handle 集成（§12.2）。
+- Camera 和 shell：验证帧所有权、新鲜 snapshot、权限、无障碍启动/停止及中断。
+- Vision 和 Guidance：验证模型契约、加速器正确性、回放、普通提示的暂停和恢复，以及 §12.3 同机性能要求。
+- Describe 和 output：验证 snapshot 新鲜度、取消、single-flight、输出仲裁和 runtime 不可用时的行为；仅 Guidance 构建不应引入重型依赖。
+- Edition 与发行：验证合法 zero-pipeline、必需能力的静态配置失败、运行时失败、composite build 与发行宿主镜像。
 
-**G1 — native safety foundation**
+### 11.2 变更过程中的验证
 
-任何 package/module movement 开始前必须停一次。验收证据：
-
-- A 构建成功，现有 JVM tests 保持全绿；
-- §12.2 的 Layer A binding coverage 与 Layer B array-kernel instrumentation tests 在 arm64 真机通过；
-- 当前 13 个 JNI declaration 全部通过 RegisterNatives 注册；
-- 构建出的 native library 不导出任何 Java_<mangled> JNI entry point；JNI_OnLoad 是唯一 JNI
-  registration entry point；
-- 不引入任何有意的 inference 行为变化。
-
-这个 gate 的作用是把 JNI migration 风险和后续所有 package move 完全隔离开。
-
-**G2 — app/composition foundation（steps 2–4）**
-
-把 shell、B composite consumption、core、camera 当成一个完整 migration phase。完成以下检查后
-才停：
-
-- A build/tests 通过；
-- B 通过真实 composite build 解析 A，并能 build/launch；
-- A 能 launch；
-- camera session 正常；
-- camera 不反向依赖 shell/design UI；
-- Application/MainActivity 仍归各 host app；
-- FrameSource 与带 freshness 上限的 FrameSnapshotProvider ownership 正确。
-
-steps 2–4 可以各自保留独立 commit，但不再制造三个独立 review handoff。
-
-**G3 — vision/Guidance runtime（steps 5–7）**
-
-runtime、vision、Guidance 作为一次耦合较强的 extraction 连续完成。只有最终 dependency
-direction 和三个 native library 归属都形成后才停。验收至少包括：
-
-- A/B 完整 build 与 tests；
-- libsailens_runtime.so、libsailens_vision.so、libsailens_guidance.so 都保持 G1 的注册保证；
-- native 拆分后 array-kernel contract tests 仍通过；
-- B 的真实 float model 覆盖 native_score 与 native_bbox_nms_float_handle 两条 handle 热路径；
-- 同一目标设备上保持 §12.3 性能红线与 same-frame preprocessing-cache reuse；
-- 跑通真实 Guidance session，且没有行为 regression；
-- sailens-guidance 不含 Compose/UI dependency。
-
-这是整个结构重构风险最高的 gate，不能再和 G4 合并。
-
-**G4 — output + Describe（steps 8–9）**
-
-shared output mechanism 与 headless Describe pipeline 连续完成，然后验证：
-
-- 当前 Guidance speech/haptic 行为保持；
-- Guidance safety output 可以按 shell policy 抢占 Describe information，同时 sailens-output
-  自身仍保持 policy-neutral；
-- Describe 使用 FrameSnapshotProvider，而不是 collect continuous frame stream；
-- stale snapshot、cancellation、single-flight 有 targeted tests；
-- Guidance-only edition 不会被拖入 heavyweight concrete VLM runtime dependency；
-- 如果物理 sailens-vlm extraction 被延迟，下文定义的临时依赖安排仍然成立。
-
-**G5 — capability semantics + closeout（steps 10–11）**
-
-这个 gate 单独存在，因为 Step 10 已经不是纯代码搬迁，而是产品行为变化。验证完整状态模型后，
-再基于真正落地的代码做最终文档同步：
-
-- 四种 pipeline 组合全部合法；
-- static availability/preflight 不会 eager initialize LiteRT/GPU/NPU session；
-- required static-configuration failure 符合 debug fail-fast / release accessible-fatal-state contract；
-- device-specific session initialization failure 仍然属于 runtime failure，并走可重试路径；
-- unavailable pipeline 不会变成无效的 accessibility control；
-- 最终 A/B build、tests、launch、native/performance 与 §12 structural checks 全通过；
-- README、AGENTS.md 和 model/repository 文档描述的是最终真正落地的代码。
-
-### 11.2 Gate 内持续验证
-
-review gate 变少，**不代表验证变少**。每个 implementation step 完成后仍立即运行最小但有效的
-检查，例如 compile + targeted tests、composite build 或 native instrumentation test。通过后由
-实现者自动继续；只有某个失败无法在当前 gate 内解决时才提前停下来。
-
-一个 gate 可以包含多个聚焦的 commit。没有必要为了让 review boundary 和 Git history 一一对应，
-强行把整个 gate squash 成一个 commit。
-
-sailens-vlm 是唯一允许延迟物理 Gradle extraction 的边界：如果一开始真的只有几个 trivial
-interface 且没有 concrete implementation，可以先保持 logical boundary。推迟期间，VLM contract
-先作为 sailens-describe 内部的一个 package 存在，sailens-describe 暂时直接依赖
-sailens-runtime。现有 LiteRtVlmEngine 是未来 sailens-vlm-litert implementation module 的自然起点。
-
-一旦要真正接入 heavyweight concrete VLM runtime/native dependency，这个延迟就必须结束：
-必须先把 contract 与 concrete implementation 物理拆开，避免 Guidance-only edition 被拖入
-VLM runtime 成本。即使暂时不拆 Gradle module，logical boundary 也已经固定。
+开发时运行受影响的 targeted check，合入前运行对应仓库的验证。产品行为、模型或支持设备发生变更时需提供相应证据；构建成功不是安全或真机验证结果。具体测试和测量口径见 §12 及各领域参考文档。
 
 ## 12. 验证
 
 ### 12.1 测试保持
 
-- 基线：171 个 unit test。
-- 测试随代码一起迁移。
-- 数量不能下降，除非有明确记录的理由。
-- 数量不下降只是 regression guardrail，不代表行为等价。
+- 保持有意义的测试覆盖，删除或替换测试须说明原因。
+- 运行相关单元测试和适用的仓库完整检查。
+- 测试数量本身不代表行为等价或安全性。
 
 ### 12.2 Native 验证分三层
 
-当前代码一共有 13 个 JNI entry point：9 个 array-based kernel，加上 4 个 LiteRT
-TensorBuffer-handle 路径。验证覆盖绑定、内核输出和句柄集成。
+验证覆盖当前所有 JNI 注册、数组内核输出和 LiteRT TensorBuffer-handle 集成。
 
 A、B 两层是 instrumentation test，跑在 arm64 真机上，不是 JVM unit test：项目只构建
-arm64-v8a，x86 模拟器加载不了这些库。因此它们不属于 §12.1 的 171 个测试基线，也不会在只跑
+arm64-v8a，x86 模拟器加载不了这些库。因此它们不属于 §12.1 的 JVM 测试覆盖，也不会在只跑
 JVM 的 CI 里执行。
 
-**A. Binding coverage —— 挪 package 前在 A 中强制通过**
+**A. Binding coverage**
 
 - load 每一个目标 native library；
 - JNI_OnLoad/RegisterNatives 的每次注册都检查并向上传播失败；
-- registration table 覆盖全部 13 个 Kotlin native declaration；
+- registration table 覆盖全部 Kotlin native declaration；
 - class name、method name 或 JNI signature 任意错误都会让 library load 失败；
 - **任何 library 都不导出 `Java_<mangled>` 符号。**entry point 保持 internal linkage，
   按名字绑定不只是“没用上”，而是根本不可用，registration table 成为唯一的绑定来源。
   否则一个残留的导出符号可以在 table 那一行写错或缺失的情况下让方法照常工作——而这正是本层
-  要抓的失败。第 5–7 步拆库时必须保住这条性质；用
+  要抓的失败。各 native library 必须保住这条性质；用
   `llvm-nm -D --defined-only <lib>.so | grep -E 'Java_|JNI_OnLoad'` 可以检查；结果应当显示 `JNI_OnLoad`，且没有任何 `Java_` entry point。
 
 这已经完整覆盖 RegisterNatives 最初要解决的迁移风险：漏改或改错 binding 不会再隐藏到某条
 冷路径第一次执行时才暴露。
 
-**B. Kernel behavior —— A 中强制通过**
+**B. Kernel behavior**
 
-- 使用 deterministic synthetic input 真正调用全部 9 个 array-based native entry；
+- 使用 deterministic synthetic input 真正调用全部 array-based native entry；
 - 覆盖 float 与 int8 array kernel；
 - 按实际职责覆盖 semantic、detection、YUV/quantization、connectivity；
-- 能做的地方，对关键输出做 pre/post refactor equivalence 对比。
+- 能做的地方，对关键输出做 与已记录参考行为的对比。
 
 某个 kernel 和它的 Kotlin fallback **本来就不等价**时，测试钉住 native 的实际取值，而不是钉住
-那个对比 —— 因为 native 才是出货路径。G1 发现了一例:connectivity kernel 不做
+那个对比 —— 因为 native 才是出货路径。其中一例：connectivity kernel 不做
 `KotlinConnectivityStatsExtractor` 的透视宽度缩放，而且根本没拿到所需的那两个 config 值。
 对一条正常向远处收窄的走廊，两者在 9 个输出里有 5 个不一致，**包括 `floodReachRatio`** ——
 因为洪泛的提前终止判据用的就是同一个 retention。这是既有的产品级分歧，不是重构造成的，
@@ -814,14 +654,14 @@ JVM 的 CI 里执行。
 
 **C. Handle integration —— 使用编译后模型**
 
-- A 在 LiteRT CPU 上运行无权重的 INT8 reshape 图，取得真实输出句柄。语义内核在 NCHW 和
+- 平台在 LiteRT CPU 上运行无权重的 INT8 reshape 图，取得真实输出句柄。语义内核在 NCHW 和
   NHWC 两种布局下分别与独立预期值比对裁剪后的类别图及统计；
-- B 使用实际打包的 float 模型覆盖两条 float handle 热路径：
+- 官方发行版使用实际打包的 float 模型覆盖两条 float handle 热路径：
   native_score 与 native_bbox_nms_float_handle；
 - 同时保住 §12.3 的两条性能红线；
 - INT8 检测输出句柄的模型集成测试由提供相应测试模型的发行版覆盖。
 
-如果以后 B 或其他 edition 正式声明/支持 int8 handle execution，那么对应 model-backed
+如果某个 edition 正式声明/支持 int8 handle execution，那么对应 model-backed
 integration coverage 就升级为该 edition 的 release gate。
 
 仅手工跑一次 Guidance session 仍然不够：它可以覆盖当前 float 热路径，但不能证明全部 binding
@@ -882,7 +722,7 @@ GPU 推理结果比对两条路径，语义掩码、统计和检测框解码结�
 
 ### 12.4 Session 对比
 
-同一设备、同一路线比较重构前后 trace：
+同一设备、同一路线比较变更前后 trace：
 
 - blocked frames；
 - event count/category；
@@ -894,7 +734,7 @@ trace compare 仍然只是 coarse integration check，不是 golden frame replay
 
 ### 12.5 结构检查
 
-迁移期间持续验证：
+相关变更持续验证：
 
 - sailens-guidance 没有 Compose/UI dependency；
 - sailens-core 没有逐渐吸收 Android application service；
@@ -903,20 +743,15 @@ trace compare 仍然只是 coarse integration check，不是 golden frame replay
 - explicit API compile 能阻止 public surface 无意扩大——**只在已开启的那五个模块上成立**
   （§4.3）；另外四个模块没有这道闸，surface 靠人工 review。
 
-## 13. 本轮 review 已确定的决策
+## 13. 稳定架构契约
 
-以下项目不再是 open question：
+1. Module 使用 `sailens-*` 前缀，package 使用 `com.sailens.*`。
+2. UI 与 composition 归 sailens-shell；Guidance 策略归 sailens-guidance。
+3. 平台有九个 library module 和参考 App，包括独立的 sailens-vlm 契约。
+4. 零 pipeline、仅 Guidance、仅 Describe、两者都有均为合法配置；配置不代表后端已实现或验收。
+5. Application 与 MainActivity 归各宿主。
+6. Guidance 消费连续帧；Describe 消费带新鲜度上限的 snapshot。
+7. 静态预检检查 taxonomy identity 和类别数量；模型通道含义仍需已知场景验证。
+8. 平台 main 历史保持 append-only。
 
-1. **Module 前缀：**使用 sailens-*，不用 lens-*。
-2. **Package root：**使用 com.sailens.*，不用 com.sailens.sailens.* 或 com.sailens.lens.*。
-3. **UI modules：**原 ux 与 guidance-ui 概念合并进 sailens-shell。
-4. **Guidance boundary：**sailens-guidance 与 UI 分离并保留独立 module。
-5. **初始规模：**目标 9 library modules + app；sailens-vlm 允许在没有实际价值时延迟物理拆分。
-6. **Pipeline 组合：**零 pipeline、仅 Guidance、仅 Describe、两者都有，全部合法。
-7. **Host boundary：**Application/MainActivity 留在每个 app；shell 提供可复用 Compose/composition。
-8. **Frame contract：**Guidance 消费 stream；Describe 消费带 freshness 上限的 snapshot。
-9. **Semantics safety：**声明的 taxonomy id + class count 在 static preflight 中机器校验；只有可信 metadata 真正带 labels 时才额外校验 label order，否则 channel order 仍是人工 release gate。
-10. **A 的历史：**sailens-android/main 保持 append-only。
-
-下一步设计工作应该集中在这些固定边界内部的实现细节，而不是继续增加 module 或继续把
-pipeline 抽象成更通用的 framework。
+后续工作以公开 roadmap 为准，已发布能力以发版记录为准。架构参考不等同于产品发布承诺。

@@ -3,7 +3,7 @@
 # 感知挡位与模型调度（As-Built）
 
 本文描述当前代码中已落地的感知挡位（PerceptionProfile）架构与两个视觉模型的调度方式。
-任何地方与本文不一致，以本文（和代码）为准。
+本文是当前平台实现的参考；若与代码不一致，以代码为准，并修正文档。正式发行能力以具体发行版本为准。
 
 > 历史：曾有第三个挡位 HIGH_ACCURACY + 独立实例分割模型（seg）做高风险精修。经真机 trace
 > 评估，seg 在实测 workload 里对决策层零贡献却持续消耗读回/解码耗时，已整体移除（模型、
@@ -55,8 +55,7 @@ AnalyzeSceneUseCase：ObstacleOcclusionAnalyzer（det∩sem 交叉验证）→ �
   接地带（框底部一段，`occlusionBandHeightRatio`）从 sem 可行走 mask 里单向抠掉，再算连通性。
   价值场景是 sem 把障碍脚下误判成可行走、而 det 抓到的障碍：抠除接地带修正这种 false clear，
   障碍挡路会自然体现为 blockage 上升。仅对足够近的障碍生效（bbox 底边 ≥ `occlusionMinBottomY`），
-  只取接地带而非整框以免过度清除远处可行走区。设计单向只减、绝不新增可行走像素，因此只可能
-  提高警觉、不会降低安全性。输入用 tracker 输出的稳定轨迹（det 间隔帧由预测补偿，信号逐帧连续）。
+  只取接地带而非整框以免过度清除远处可行走区。设计单向只减、绝不新增可行走像素，这是一项保守设计，但不能保证实际使用中的安全性。输入用 tracker 输出的稳定轨迹（det 间隔帧由预测补偿，信号逐帧连续）。
 - **轨迹 TTL**（`ObstacleTracker.predict`）：det 未运行期间轨迹按 `detectionResultTtlMs`
   时间过期，不按帧计数（det 降频后帧计数会误杀轨迹）；`missedFrames` 只在 det 真正
   运行的 update 帧累加。
@@ -92,10 +91,6 @@ ProcessFrameUseCase 逐帧读取 activeConfig
   真实运行频率；默认不限频时应接近 `pipelineOutputFps`（配置了上限则为 `min(上限, pipelineOutputFps)`）。
   历史 trace 里出现过的 `seg` 会作为一次障碍运行计入总数。指标口径见 [`trace_metrics_guide.zh-CN.md`](trace_metrics_guide.zh-CN.md)。
 
-## 5. 后续计划（未实现，按优先级）
+## 5. 验证与范围
 
-1. **occlusion 参数标定**：多份实地 trace 下调 `occlusionMinBottomY` / `occlusionBandHeightRatio`，
-   目标是减少误报（抠错非障碍的可行走像素）而非压制真提醒。
-2. **动态降级**：按 thermal state / 电量 / 推理延迟 / 丢帧率自动降挡（DEFAULT→BASIC），带切换冷却。
-3. **imgsz 调优**：输入尺寸是当前推理耗时的下一个杠杆（见 [`models.zh-CN.md`](models.zh-CN.md)）。
-4. **0.2 模型交付**：VLM（NPU）+ 模型下载器。
+挡位定义的是模型组合，不是安全等级。调整分辨率、调度频率或遮挡参数时，应对照同一设备、模型与场景的记录，检查误报、漏报和时延。自动热降级、模型下载器不属于当前已实现的挡位切换机制。后续工作见 [ROADMAP.md](../ROADMAP.md)，不在本参考文档中维护另一份计划。
