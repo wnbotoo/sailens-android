@@ -14,6 +14,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.window.DialogProperties
 import com.sailens.shell.R
 
@@ -26,16 +28,22 @@ internal fun GuidanceStartFeedbackDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.semantics { isTraversalGroup = true },
         properties = DialogProperties(dismissOnClickOutside = false),
-        title = {
-            Text(
-                text = stringResource(R.string.guidance_start_feedback_title),
-                modifier = Modifier.semantics { heading() },
-            )
-        },
         text = {
+            val title = stringResource(R.string.guidance_start_feedback_title)
+            val body = stringResource(R.string.guidance_start_feedback_body)
+            val titleStyle = MaterialTheme.typography.headlineSmall
+            // A single text node lets the first TalkBack focus read the full explanation.
             Text(
-                text = stringResource(R.string.guidance_start_feedback_body),
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                text = buildAnnotatedString {
+                    withStyle(titleStyle.toParagraphStyle()) {
+                        withStyle(titleStyle.toSpanStyle()) { append(title) }
+                    }
+                    append("\n\n")
+                    append(body)
+                },
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .semantics { heading() },
             )
         },
         confirmButton = {

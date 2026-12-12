@@ -8,6 +8,7 @@ import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -135,9 +136,8 @@ class GuidanceStartFeedbackTest {
         val clickStart = checkNotNull(startButton().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
         compose.runOnIdle { repeat(2) { clickStart() } }
         compose.onAllNodes(isDialog()).assertCountEquals(1)
-        inDialog(R.string.guidance_start_feedback_title).assertIsDisplayed()
+        startFeedbackExplanation().assertIsDisplayed()
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
-        inDialog(R.string.guidance_start_feedback_body).assertIsDisplayed()
         inDialog(R.string.guidance_start_feedback_open_settings).assert(
             hasClickAction() and SemanticsMatcher.expectValue(SemanticsProperties.TraversalIndex, 1f),
         )
@@ -193,7 +193,7 @@ class GuidanceStartFeedbackTest {
         confirm.assertIsDisplayed()
         compose.runOnIdle { settings.setSpeechEnabled(false) }
         confirm.performClick()
-        inDialog(R.string.guidance_start_feedback_title).assertIsDisplayed()
+        startFeedbackExplanation().assertIsDisplayed()
         compose.onAllNodes(isDialog()).assertCountEquals(1)
         compose.runOnIdle {
             assertEquals(0, startRequests)
@@ -211,4 +211,10 @@ class GuidanceStartFeedbackTest {
     private fun startButton() = compose.onNodeWithText(app.getString(R.string.btn_start_guidance))
 
     private fun inDialog(id: Int) = compose.onNode(hasText(app.getString(id)) and hasAnyAncestor(isDialog()))
+
+    private fun startFeedbackExplanation(): SemanticsNodeInteraction {
+        val title = app.getString(R.string.guidance_start_feedback_title)
+        val body = app.getString(R.string.guidance_start_feedback_body)
+        return compose.onNode(hasText("$title\n\n$body") and hasAnyAncestor(isDialog()))
+    }
 }
