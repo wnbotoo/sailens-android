@@ -47,17 +47,20 @@ class GuidanceToggleActionTest {
     }
 
     @Test
-    fun `each combination with feedback proceeds to the original safety notice decision`() {
-        for ((speech, vibrator) in listOf(true to false, true to true, false to true)) {
+    fun `speech or vibration permits the safety notice decision`() {
+        for (speech in listOf(true, false)) {
             for (confirmed in listOf(false, true)) {
                 assertEquals(
-                    "speech=$speech, vibrator=$vibrator, confirmed=$confirmed",
+                    "speech=$speech, confirmed=$confirmed",
                     if (confirmed) GuidanceToggleAction.Start else GuidanceToggleAction.ShowSafetyNotice,
                     guidanceToggleAction(
                         isRunning = false,
                         startGate = { null },
                         speechEnabled = { speech },
-                        hasVibrator = { vibrator },
+                        hasVibrator = {
+                            check(!speech) { "vibrator queried with speech enabled" }
+                            true
+                        },
                         safetyNoticeConfirmed = { confirmed },
                     ),
                 )

@@ -33,9 +33,7 @@ internal fun guidanceToggleAction(
     if (isRunning) return GuidanceToggleAction.Stop
     val blocked = startGate?.startBlockedReason()
     if (blocked != null) return GuidanceToggleAction.Refuse(blocked)
-    val speech = speechEnabled()
-    val vibration = hasVibrator()
     // Fault haptics are enabled when speech is off, independent of navigation haptics.
-    if (!speech && !vibration) return GuidanceToggleAction.NoFeedback
+    if (!speechEnabled() && !hasVibrator()) return GuidanceToggleAction.NoFeedback
     return if (safetyNoticeConfirmed()) GuidanceToggleAction.Start else GuidanceToggleAction.ShowSafetyNotice
 }

@@ -38,7 +38,7 @@ internal fun GuidanceStartFeedbackDialog(
                     withStyle(titleStyle.toParagraphStyle()) {
                         withStyle(titleStyle.toSpanStyle()) { append(title) }
                     }
-                    append("\n\n")
+                    append('\n')
                     append(body)
                 },
                 modifier = Modifier

@@ -215,6 +215,6 @@ class GuidanceStartFeedbackTest {
     private fun startFeedbackExplanation(): SemanticsNodeInteraction {
         val title = app.getString(R.string.guidance_start_feedback_title)
         val body = app.getString(R.string.guidance_start_feedback_body)
-        return compose.onNode(hasText("$title\n\n$body") and hasAnyAncestor(isDialog()))
+        return compose.onNode(hasText("$title\n$body") and hasAnyAncestor(isDialog()))
     }
 }
