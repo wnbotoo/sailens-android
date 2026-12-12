@@ -1,50 +1,70 @@
 package com.sailens.shell.guidance.screen
 
-import com.sailens.shell.app.GuidanceStartGate
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class GuidanceToggleActionTest {
-
     @Test
-    fun `a gate that gives a reason refuses the start and carries the reason`() {
-        val action = guidanceToggleAction(isRunning = false, startGate = { "Finish exporting first." }, safetyNoticeConfirmed = true)
-
-        assertEquals(GuidanceToggleAction.Refuse("Finish exporting first."), action)
-    }
-
-    @Test
-    fun `no gate, or a gate with no reason, starts Guidance once the safety notice is confirmed`() {
-        assertEquals(GuidanceToggleAction.Start, guidanceToggleAction(isRunning = false, startGate = null, safetyNoticeConfirmed = true))
-        assertEquals(GuidanceToggleAction.Start, guidanceToggleAction(isRunning = false, startGate = { null }, safetyNoticeConfirmed = true))
-    }
-
-    @Test
-    fun `a start without the current safety notice confirmed shows the notice instead`() {
+    fun `running Guidance stops without asking any start checks`() {
         assertEquals(
-            GuidanceToggleAction.ShowSafetyNotice,
-            guidanceToggleAction(isRunning = false, startGate = null, safetyNoticeConfirmed = false),
-        )
-        assertEquals(
-            GuidanceToggleAction.ShowSafetyNotice,
-            guidanceToggleAction(isRunning = false, startGate = { null }, safetyNoticeConfirmed = false),
+            GuidanceToggleAction.Stop,
+            guidanceToggleAction(
+                isRunning = true,
+                startGate = { error("capture gate queried during stop") },
+                speechEnabled = { error("speech queried during stop") },
+                hasVibrator = { error("vibrator queried during stop") },
+                safetyNoticeConfirmed = { error("safety notice queried during stop") },
+            ),
         )
     }
 
     @Test
-    fun `a start the gate refuses is refused before the safety notice is asked for`() {
-        val action = guidanceToggleAction(isRunning = false, startGate = { "Finish exporting first." }, safetyNoticeConfirmed = false)
-
-        assertEquals(GuidanceToggleAction.Refuse("Finish exporting first."), action)
+    fun `a capture conflict takes priority over missing feedback and the safety notice`() {
+        assertEquals(
+            GuidanceToggleAction.Refuse("Finish exporting first."),
+            guidanceToggleAction(
+                isRunning = false,
+                startGate = { "Finish exporting first." },
+                speechEnabled = { error("speech queried after capture refusal") },
+                hasVibrator = { error("vibrator queried after capture refusal") },
+                safetyNoticeConfirmed = { error("safety notice queried after capture refusal") },
+            ),
+        )
     }
 
     @Test
-    fun `stopping is never held off and consults neither the gate nor the safety notice`() {
-        var asked = 0
-        val gate = GuidanceStartGate { asked++; "blocked" }
+    fun `speech off without a vibrator blocks even without a debug gate`() {
+        assertEquals(
+            GuidanceToggleAction.NoFeedback,
+            guidanceToggleAction(
+                isRunning = false,
+                startGate = null,
+                speechEnabled = { false },
+                hasVibrator = { false },
+                safetyNoticeConfirmed = { error("safety notice queried with no feedback") },
+            ),
+        )
+    }
 
-        assertEquals(GuidanceToggleAction.Stop, guidanceToggleAction(isRunning = true, startGate = gate, safetyNoticeConfirmed = true))
-        assertEquals(GuidanceToggleAction.Stop, guidanceToggleAction(isRunning = true, startGate = gate, safetyNoticeConfirmed = false))
-        assertEquals(0, asked)
+    @Test
+    fun `speech or vibration permits the safety notice decision`() {
+        for (speech in listOf(true, false)) {
+            for (confirmed in listOf(false, true)) {
+                assertEquals(
+                    "speech=$speech, confirmed=$confirmed",
+                    if (confirmed) GuidanceToggleAction.Start else GuidanceToggleAction.ShowSafetyNotice,
+                    guidanceToggleAction(
+                        isRunning = false,
+                        startGate = { null },
+                        speechEnabled = { speech },
+                        hasVibrator = {
+                            check(!speech) { "vibrator queried with speech enabled" }
+                            true
+                        },
+                        safetyNoticeConfirmed = { confirmed },
+                    ),
+                )
+            }
+        }
     }
 }

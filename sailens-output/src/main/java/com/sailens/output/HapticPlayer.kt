@@ -18,8 +18,11 @@ import android.os.VibratorManager
  */
 public class HapticPlayer(context: Context) {
 
-    private val vibrator: Vibrator? =
-        (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+    private val vibratorManager = context.getSystemService(VibratorManager::class.java)
+    private val vibrator: Vibrator? get() = vibratorManager?.defaultVibrator
+
+    /** Whether the default vibrator can play rhythms, including motors without amplitude control. */
+    public fun hasVibrator(): Boolean = vibrator?.hasVibrator() == true
 
     /**
      * @param timings alternating off/on durations; index 0 is the initial delay, so even indices

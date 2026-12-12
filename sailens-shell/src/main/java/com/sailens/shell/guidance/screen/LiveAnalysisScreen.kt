@@ -41,10 +41,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -56,6 +61,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -160,7 +166,22 @@ fun LiveAnalysisScreen(
 
     // Shown instead of the start until its current version is confirmed (SafetyNoticeGate).
     val safetyNoticeShown by viewModel.isSafetyNoticeShown.collectAsStateWithLifecycle()
-    if (safetyNoticeShown) {
+    val startFeedbackBlocked by viewModel.isStartFeedbackBlocked.collectAsStateWithLifecycle()
+    val startButtonFocus = remember { FocusRequester() }
+    var restoreStartFocus by remember { mutableStateOf(false) }
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(restoreStartFocus, startFeedbackBlocked, windowFocused) {
+        if (restoreStartFocus && !startFeedbackBlocked && windowFocused) {
+            startButtonFocus.requestFocus()
+            restoreStartFocus = false
+        }
+    }
+    if (startFeedbackBlocked) {
+        GuidanceStartFeedbackDialog(
+            onOpenSettings = { if (viewModel.dismissStartFeedback()) onOpenSettings() },
+            onDismiss = { if (viewModel.dismissStartFeedback()) restoreStartFocus = true },
+        )
+    } else if (safetyNoticeShown) {
         SafetyNoticeDialog(
             onConfirm = viewModel::confirmSafetyNotice,
             onDismiss = viewModel::dismissSafetyNotice,
@@ -171,6 +192,7 @@ fun LiveAnalysisScreen(
         ContentForLandscape(
             state = state,
             onToggleClick = onToggleClick,
+            startButtonFocus = startButtonFocus,
             onOpenSettings = onOpenSettings,
             onOpenDescribe = onOpenDescribe,
             onReplay = onReplay,
@@ -181,6 +203,7 @@ fun LiveAnalysisScreen(
         ContentForPortrait(
             state = state,
             onToggleClick = onToggleClick,
+            startButtonFocus = startButtonFocus,
             onOpenSettings = onOpenSettings,
             onOpenDescribe = onOpenDescribe,
             onReplay = onReplay,
@@ -194,6 +217,7 @@ fun LiveAnalysisScreen(
 private fun ContentForLandscape(
     state: SceneAnalysisUiState,
     onToggleClick: () -> Unit,
+    startButtonFocus: FocusRequester,
     onOpenSettings: () -> Unit,
     onOpenDescribe: (() -> Unit)?,
     onReplay: () -> Unit,
@@ -243,6 +267,7 @@ private fun ContentForLandscape(
                 state = state,
                 onOverlayModeChange = onOverlayModeChange,
                 onToggleClick = onToggleClick,
+                startButtonFocus = startButtonFocus,
             )
         }
     }
@@ -252,6 +277,7 @@ private fun ContentForLandscape(
 private fun ContentForPortrait(
     state: SceneAnalysisUiState,
     onToggleClick: () -> Unit,
+    startButtonFocus: FocusRequester,
     onOpenSettings: () -> Unit,
     onOpenDescribe: (() -> Unit)?,
     onReplay: () -> Unit,
@@ -290,6 +316,7 @@ private fun ContentForPortrait(
             state = state,
             onOverlayModeChange = onOverlayModeChange,
             onToggleClick = onToggleClick,
+            startButtonFocus = startButtonFocus,
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -683,6 +710,7 @@ private fun ControlView(
     state: SceneAnalysisUiState,
     onOverlayModeChange: (SceneOverlayMode) -> Unit,
     onToggleClick: () -> Unit,
+    startButtonFocus: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -710,7 +738,11 @@ private fun ControlView(
                 ),
                 onClick = onToggleClick,
                 loading = state.isLoading,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(startButtonFocus)
+                    // Closing the feedback dialog can return focus in touch mode too.
+                    .focusProperties { canFocus = !state.isLoading },
             )
 
             if (state.showDiagnostics) {

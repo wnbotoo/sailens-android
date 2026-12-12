@@ -117,6 +117,7 @@ internal class ViewModelMirror(
     private val observer: MirrorObserver,
     seams: MirrorSeams,
     safetyNoticeStore: SafetyNoticeStore = ConfirmedSafetyNotice,
+    private val hasVibrator: () -> Boolean = { true },
     private val openWorld: (() -> LocalWorldOwner)? = null,
     private val eventsForDelivery: ((SceneResult, List<SceneEvent>) -> List<SceneEvent>)? = null,
     private val elapsedRealtimeNanos: () -> Long = { clock() * 1_000_000L },
@@ -133,6 +134,8 @@ internal class ViewModelMirror(
     // SceneAnalysisViewModel.kt:135-136
     private val safetyNotice = SafetyNoticeGate(safetyNoticeStore)
     val isSafetyNoticeShown: StateFlow<Boolean> = safetyNotice.isShown
+    private val _isStartFeedbackBlocked = MutableStateFlow(false)
+    val isStartFeedbackBlocked: StateFlow<Boolean> = _isStartFeedbackBlocked
 
     /** `viewModelScope`: cancelled when the screen goes, before [onCleared]. */
     val viewModelScope = CoroutineScope(SupervisorJob() + context)
@@ -342,25 +345,42 @@ internal class ViewModelMirror(
         speechReady = speech.isReady,
     )
 
-    // SceneAnalysisViewModel.kt:345-356 (no start gate is bound here)
+    // SceneAnalysisViewModel.toggleAnalysis and handleGuidanceToggle (no capture gate is bound here).
     fun toggleAnalysis() {
-        when (val action = guidanceToggleAction(uiState.value.isRunning, startGate = null, safetyNotice.isConfirmed)) {
+        if (!uiState.value.isRunning && (_isStartFeedbackBlocked.value || safetyNotice.isShown.value)) return
+        handleGuidanceToggle(confirmingSafetyNotice = false)
+    }
+
+    private fun handleGuidanceToggle(confirmingSafetyNotice: Boolean) {
+        val action = guidanceToggleAction(
+            isRunning = uiState.value.isRunning,
+            startGate = null,
+            speechEnabled = { settings.value.speechEnabled },
+            hasVibrator = hasVibrator,
+            safetyNoticeConfirmed = { confirmingSafetyNotice || safetyNotice.isConfirmed },
+        )
+        if (confirmingSafetyNotice && action != GuidanceToggleAction.Start) safetyNotice.dismiss()
+        when (action) {
             GuidanceToggleAction.Stop -> stopSceneAnalysis()
             GuidanceToggleAction.Start -> {
+                if (confirmingSafetyNotice) safetyNotice.confirm()
                 uiState.startRequested { alerts.onStartRequested() }
                 startSceneAnalysis()
             }
             is GuidanceToggleAction.Refuse -> error("no start gate is bound, so nothing refuses: ${action.reason}")
+            GuidanceToggleAction.NoFeedback -> _isStartFeedbackBlocked.value = true
             GuidanceToggleAction.ShowSafetyNotice -> safetyNotice.show()
         }
     }
 
-    // SceneAnalysisViewModel.kt:363-365
     fun confirmSafetyNotice() {
-        if (safetyNotice.confirm() && !uiState.value.isRunning) toggleAnalysis()
+        if (safetyNotice.isShown.value && !uiState.value.isRunning) {
+            handleGuidanceToggle(confirmingSafetyNotice = true)
+        }
     }
 
-    // SceneAnalysisViewModel.kt:368-370
+    fun dismissStartFeedback(): Boolean = _isStartFeedbackBlocked.compareAndSet(true, false)
+
     fun dismissSafetyNotice() {
         safetyNotice.dismiss()
     }

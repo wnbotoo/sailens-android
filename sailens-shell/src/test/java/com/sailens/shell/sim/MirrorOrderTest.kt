@@ -165,6 +165,7 @@ class MirrorOrderTest {
         safetyNoticeStore: SafetyNoticeStore = ConfirmedSafetyNotice,
         resultSeams: MirrorSeams = seams,
         elapsedRealtimeNanos: () -> Long = { now * 1_000_000L },
+        hasVibrator: () -> Boolean = { true },
     ) {
         mirror = ViewModelMirror(
             frames = { emptyFlow() },
@@ -213,6 +214,7 @@ class MirrorOrderTest {
             observer = observer,
             seams = resultSeams,
             safetyNoticeStore = safetyNoticeStore,
+            hasVibrator = hasVibrator,
             elapsedRealtimeNanos = elapsedRealtimeNanos,
         )
     }
@@ -337,7 +339,7 @@ class MirrorOrderTest {
         build(store)
         drained()
         mirror.toggleAnalysis()
-        mirror.confirmSafetyNotice() // :363-365, then the start control's own decision
+        mirror.confirmSafetyNotice()
         assertEquals(SAFETY_NOTICE_VERSION, store.confirmed)
         assertFalse(mirror.isSafetyNoticeShown.value)
         assertEquals(listOf("alerts.onStartRequested loading=false"), taken())
@@ -357,6 +359,61 @@ class MirrorOrderTest {
         mirror.toggleAnalysis()
         assertFalse("confirmed, so the next start does not show it", mirror.isSafetyNoticeShown.value)
         assertEquals(listOf("alerts.onStartRequested loading=false"), taken())
+    }
+
+    @Test
+    fun `missing feedback refuses repeated starts with or without a screen reader and leaves the notice unconfirmed`() {
+        val store = NoticeStore()
+        settings.value = settings.value.copy(speechEnabled = false)
+        build(store, hasVibrator = { false })
+        drained()
+
+        for (active in listOf(false, true)) {
+            screenReader.value = active
+            drained()
+            repeat(2) { mirror.toggleAnalysis() }
+            assertTrue(mirror.isStartFeedbackBlocked.value)
+            assertFalse(mirror.isSafetyNoticeShown.value)
+            assertFalse(ui.isRunning)
+            assertEquals(null, store.confirmed)
+            assertEquals(emptyList<String>(), drained())
+            assertTrue(mirror.dismissStartFeedback())
+            assertFalse(mirror.dismissStartFeedback())
+        }
+
+        settings.value = settings.value.copy(speechEnabled = true)
+        assertFalse(drained().contains("analysis"))
+        mirror.toggleAnalysis()
+        assertTrue(mirror.isSafetyNoticeShown.value)
+        assertFalse(ui.isRunning)
+    }
+
+    @Test
+    fun `the safety notice's button checks current feedback before recording or starting`() {
+        val store = NoticeStore()
+        build(store, hasVibrator = { false })
+        drained()
+        mirror.toggleAnalysis()
+        assertTrue(mirror.isSafetyNoticeShown.value)
+
+        settings.value = settings.value.copy(speechEnabled = false)
+        mirror.confirmSafetyNotice()
+        mirror.confirmSafetyNotice()
+        assertTrue(mirror.isStartFeedbackBlocked.value)
+        assertFalse(mirror.isSafetyNoticeShown.value)
+        assertFalse(ui.isRunning)
+        assertEquals(null, store.confirmed)
+        assertFalse(drained().contains("analysis"))
+    }
+
+    @Test
+    fun `a vibrator is enough even when voice and ordinary navigation vibration are off`() {
+        settings.value = settings.value.copy(speechEnabled = false, hapticsEnabled = false)
+        build(hasVibrator = { true })
+        drained()
+        mirror.toggleAnalysis()
+        assertTrue(drained().contains("analysis"))
+        assertTrue(ui.isRunning)
     }
 
     @Test

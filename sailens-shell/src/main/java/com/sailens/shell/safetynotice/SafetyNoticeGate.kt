@@ -38,10 +38,8 @@ class SharedPreferencesSafetyNoticeStore(context: Context) : SafetyNoticeStore {
  * The safety notice in front of a start of Guidance, until the person has confirmed its current
  * version.
  *
- * Only the notice's own button confirms it ([confirm]): that records [version], and the start the
- * notice was shown for goes ahead. Leaving the notice any other way ([dismiss]: Back, a tap outside
- * it) records nothing and starts nothing, so the next start shows it again. Guidance is not running
- * while the notice is shown: it is shown instead of a start.
+ * Only the notice's own button can confirm it ([confirm]), after the start checks pass again.
+ * Dismissing the notice ([dismiss]) leaves the stored version alone, so the next start shows it again.
  *
  * Whether it is showing lives in the guidance screen's view model, so it survives a rotation. It does
  * not survive the process being killed, and need not: Guidance does not restart by itself after that
@@ -62,9 +60,8 @@ internal class SafetyNoticeGate(
     }
 
     /**
-     * The notice's button: records the confirmation and closes the notice. Returns whether the start
-     * should now go ahead, which is only when the notice was showing: a second press arriving after
-     * the first closed it does nothing.
+     * Records the confirmation after a successful start check. Returns whether the notice was open
+     * and has now been confirmed.
      */
     fun confirm(): Boolean {
         if (!_isShown.value) return false
