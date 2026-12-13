@@ -622,8 +622,8 @@ class EventGenerator(
 
 /**
  * One zone's obstacle event before it is made ([EventGenerator.announcedObstacleGroups]): what it
- * speaks for. The event names [primary]'s category, takes [priority], and carries the NEAR prefix
- * from [nearestDistance].
+ * speaks for. The event names [primary]'s category and takes [priority]. Its distance comes from
+ * [nearestDistance], even if a different obstacle supplied the category.
  */
 internal data class ObstacleZoneGroup(
     val zone: DirectionZone,

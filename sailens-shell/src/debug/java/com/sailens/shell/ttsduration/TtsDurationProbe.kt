@@ -12,18 +12,20 @@ import com.sailens.shell.device.GuidanceNotice
 import com.sailens.shell.device.GuidanceNoticeText
 import com.sailens.shell.device.SceneEventText
 import com.sailens.shell.device.SceneEventTextResolver
+import com.sailens.shell.device.SceneEventStrings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
+import kotlin.random.Random
 
 /**
  * How long each Guidance sentence takes to say: the speaker model's
  * durations and the time budget of every prompt rest on this table.
  *
- * Every Guidance message, with and without the NEAR prefix where it can carry one, plus the status
+ * Every Guidance message, with and without the obstacle warning where applicable, plus the status
  * notices, is spoken through an engine of its own -- configured as SpeechManager configures its
  * engine (accessibility usage, speech content, the user's speech rate) -- and timed from the
  * engine's own `onStart` to `onDone`, on the engine's thread. Each sentence is spoken [repetitions]
@@ -33,36 +35,60 @@ import kotlin.coroutines.resume
  */
 internal class TtsDurationProbe(private val context: Context) {
 
-    data class Sentence(val key: String, val near: Boolean, val text: String)
+    data class Sentence(val key: String, val variant: String, val text: String, val minimumSpeechRate: Float? = null) {
+        fun rateFor(userRate: Float): Float = minimumSpeechRate?.coerceAtLeast(userRate) ?: userRate
+    }
+
+    data class Trial(val round: Int, val order: Int, val requestedAtNs: Long, val startNs: Long?, val endNs: Long?)
 
     data class Measurement(
         val sentence: Sentence,
-        /** `onStart` − the `speak()` call, per repetition, ms. */
-        val startLatenciesMs: List<Double>,
-        /** `onDone` − `onStart`, per repetition, ms; an entry is missing where the engine did not finish. */
-        val durationsMs: List<Double>,
-        val failures: Int,
+        val trials: List<Trial>,
+    ) {
+        val durationsMs = trials.mapNotNull { t ->
+            if (t.endNs != null && t.startNs != null) (t.endNs - t.startNs) / 1e6 else null
+        }
+        val startLatenciesMs = trials.mapNotNull { t -> t.startNs?.let { (it - t.requestedAtNs) / 1e6 } }
+        val failures = trials.size - durationsMs.size
+    }
+
+    class Report(
+        val locale: Locale,
+        val engine: String?,
+        val speechRate: Float,
+        val measurements: List<Measurement>,
+        val problem: String?,
+        val voice: String? = null,
+        val voiceLocale: String? = null,
     )
 
-    class Report(val locale: Locale, val engine: String?, val speechRate: Float, val measurements: List<Measurement>, val problem: String?)
-
-    /** Every sentence Guidance can say in [locale]. */
-    fun sentences(locale: Locale): List<Sentence> {
+    fun sentences(locale: Locale, set: DurationSet): List<Sentence> {
         val localized = context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocale(locale) })
         val resolver = SceneEventTextResolver(localized)
+        if (set != DurationSet.GUIDANCE) {
+            return ObstacleSpeechComparison.sentences(locale, resolver, quick = set == DurationSet.QUICK)
+        }
         val notices = GuidanceNoticeText(localized)
         return buildList {
             for (key in SceneEventMessageKeys.all) {
-                add(Sentence(key, near = false, text = resolver.resolve(SceneEventText(key))))
-                // Only obstacle prompts carry a distance, so only they can take the NEAR prefix.
-                if (key.startsWith(OBSTACLE_KEY_PREFIX)) add(Sentence(key, near = true, text = resolver.resolve(SceneEventText(key, isNear = true))))
+                add(Sentence(key, "plain", resolver.resolve(SceneEventText(key))))
+                if (SceneEventStrings.isObstacle(key)) {
+                    val warning = SceneEventText(key, isNear = true)
+                    add(Sentence(key, "critical_or_near", resolver.resolve(warning), warning.minimumSpeechRate))
+                }
             }
-            for (notice in GuidanceNotice.entries) add(Sentence("notice_${notice.name.lowercase()}", near = false, text = notices.resolve(notice)))
+            for (notice in GuidanceNotice.entries) add(Sentence("notice_${notice.name.lowercase()}", "notice", notices.resolve(notice)))
         }
     }
 
-    suspend fun measure(locale: Locale, speechRate: Float, repetitions: Int, onProgress: (done: Int, total: Int) -> Unit): Report {
-        val sentences = sentences(locale)
+    suspend fun measure(
+        locale: Locale,
+        set: DurationSet,
+        speechRate: Float,
+        repetitions: Int,
+        onProgress: (done: Int, total: Int) -> Unit,
+    ): Report {
+        val sentences = sentences(locale, set)
         val starts = ConcurrentHashMap<String, Long>()
         val ends = ConcurrentHashMap<String, CompletableDeferred<Long?>>()
         val listener = object : UtteranceProgressListener() {
@@ -98,36 +124,37 @@ internal class TtsDurationProbe(private val context: Context) {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build(),
             )
-            engine.setSpeechRate(speechRate)
+            if (engine.setSpeechRate(speechRate) == TextToSpeech.ERROR) {
+                return Report(locale, engine.defaultEngine, speechRate, emptyList(), "could not set the speech rate")
+            }
+            val voice = engine.voice
             engine.setOnUtteranceProgressListener(listener)
 
             val total = sentences.size * repetitions
             var done = 0
-            val measurements = sentences.mapIndexed { index, sentence ->
-                val latencies = mutableListOf<Double>()
-                val durations = mutableListOf<Double>()
-                var failures = 0
-                repeat(repetitions) { rep ->
+            val results = List(sentences.size) { mutableListOf<Trial>() }
+            repeat(repetitions) { rep ->
+                val order = sentences.indices.shuffled(Random(rep))
+                for ((position, index) in order.withIndex()) {
+                    val sentence = sentences[index]
+                    if (engine.setSpeechRate(sentence.rateFor(speechRate)) == TextToSpeech.ERROR) {
+                        return Report(locale, engine.defaultEngine, speechRate, emptyList(), "could not set the sentence rate")
+                    }
                     val id = "tts_duration_${index}_$rep"
                     val end = CompletableDeferred<Long?>().also { ends[id] = it }
                     val requestedAt = SystemClock.elapsedRealtimeNanos()
-                    if (engine.speak(sentence.text, TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.ERROR) {
-                        failures++
+                    val endAt = if (engine.speak(sentence.text, TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.ERROR) {
+                        null
                     } else {
-                        val endAt = withTimeoutOrNull(SENTENCE_TIMEOUT_MS) { end.await() }
-                        val startAt = starts[id]
-                        if (endAt == null || startAt == null) {
-                            failures++
-                        } else {
-                            latencies += (startAt - requestedAt) / 1e6
-                            durations += (endAt - startAt) / 1e6
-                        }
+                        withTimeoutOrNull(SENTENCE_TIMEOUT_MS) { end.await() }
                     }
+                    ends.remove(id)
+                    results[index].add(Trial(rep + 1, position + 1, requestedAt, starts.remove(id), endAt))
                     onProgress(++done, total)
                 }
-                Measurement(sentence, latencies, durations, failures)
             }
-            return Report(locale, engine.defaultEngine, speechRate, measurements, null)
+            val measurements = sentences.mapIndexed { index, sentence -> Measurement(sentence, results[index]) }
+            return Report(locale, engine.defaultEngine, speechRate, measurements, null, voice?.name, voice?.locale?.toLanguageTag())
         } finally {
             engine.stop()
             engine.shutdown()
@@ -144,29 +171,50 @@ internal class TtsDurationProbe(private val context: Context) {
 
     companion object {
         const val SENTENCE_TIMEOUT_MS: Long = 15_000
-        private const val OBSTACLE_KEY_PREFIX = "event_obstacle_"
 
-        /** The table, as committed to `docs/experiments/`: numbers and the sentences only. */
-        fun markdown(report: Report, wallTime: String): String = buildString {
+        /** Engine callbacks only. Compare by locale, voice, rate and actual sentence, not the key alone. */
+        fun markdown(report: Report, wallTime: String, includeTrials: Boolean = true): String = buildString {
             appendLine("## TTS durations, ${report.locale.toLanguageTag()}")
             appendLine()
             appendLine("- measured $wallTime on ${Build.MANUFACTURER} ${Build.MODEL} (SDK ${Build.VERSION.SDK_INT})")
             appendLine("- engine `${report.engine ?: "?"}`, speech rate ${String.format(Locale.ROOT, "%.2f", report.speechRate)}")
+            appendLine("- voice `${report.voice ?: "?"}`, voice locale ${report.voiceLocale ?: "?"}")
+            if (report.measurements.any { it.sentence.variant.startsWith("C") }) {
+                appendLine("- obstacle variants: C = current (常 = plain, 警 = critical or near), O = control (原 = plain, 近 = near)")
+                appendLine("- identical controls share the current sentence ID")
+            }
             appendLine("- duration = engine `onStart` to `onDone`, on the engine thread; latency = `speak()` to `onStart`")
             report.problem?.let { appendLine("- **not measured: $it**") }
             appendLine()
-            appendLine("| key | NEAR | text | duration ms (each) | median | latency ms median | failed |")
-            appendLine("|---|---|---|---|---|---|---|")
+            appendLine("| key | variant | text | duration ms (each) | median | latency ms (each) | median | failed | rate |")
+            appendLine("|---|---|---|---|---|---|---|---|---|")
             for (m in report.measurements) {
-                val durations = m.durationsMs.joinToString(" / ") { String.format(Locale.ROOT, "%.0f", it) }
                 appendLine(
-                    "| `${m.sentence.key}` | ${if (m.sentence.near) "yes" else ""} | ${m.sentence.text} | $durations | " +
-                        "${median(m.durationsMs)} | ${median(m.startLatenciesMs)} | ${m.failures} |",
+                    "| `${m.sentence.key}` | ${m.sentence.variant} | ${m.sentence.text} | ${each(m.durationsMs)} | " +
+                        "${median(m.durationsMs)} | ${each(m.startLatenciesMs)} | ${median(m.startLatenciesMs)} | ${m.failures} | ${m.sentence.rateFor(report.speechRate)} |",
+                )
+            }
+            if (!includeTrials) return@buildString
+            appendLine()
+            appendLine("Elapsed realtime (ns). Missing callbacks are marked with a dash.")
+            appendLine()
+            appendLine("| round | order | key | variant | requested | start | done |")
+            appendLine("|---|---|---|---|---|---|---|")
+            for (m in report.measurements) for (t in m.trials) {
+                appendLine(
+                    "| ${t.round} | ${t.order} | ${m.sentence.key} | ${m.sentence.variant} | " +
+                        "${t.requestedAtNs} | ${t.startNs ?: "-"} | ${t.endNs ?: "-"} |",
                 )
             }
         }
 
-        private fun median(values: List<Double>): String =
-            if (values.isEmpty()) "-" else String.format(Locale.ROOT, "%.0f", values.sorted()[values.size / 2])
+        private fun each(values: List<Double>): String =
+            values.joinToString(" / ") { String.format(Locale.ROOT, "%.1f", it) }
+
+        private fun median(values: List<Double>): String {
+            if (values.isEmpty()) return "-"
+            val sorted = values.sorted()
+            return String.format(Locale.ROOT, "%.1f", (sorted[(sorted.size - 1) / 2] + sorted[sorted.size / 2]) / 2)
+        }
     }
 }

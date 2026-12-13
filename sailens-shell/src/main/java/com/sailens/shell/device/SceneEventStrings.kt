@@ -62,6 +62,27 @@ internal object SceneEventStrings {
         "event_traffic_light" to R.string.event_traffic_light,
     )
 
+    // A warning can use a different noun or preposition without changing the ordinary sentence.
+    private val warningBodies = mapOf(
+        "event_obstacle_left_person" to R.string.event_warning_left_person,
+        "event_obstacle_left_vehicle" to R.string.event_warning_left_vehicle,
+        "event_obstacle_left" to R.string.event_warning_left,
+        "event_obstacle_right_person" to R.string.event_warning_right_person,
+        "event_obstacle_right_vehicle" to R.string.event_warning_right_vehicle,
+        "event_obstacle_right" to R.string.event_warning_right,
+        "event_obstacle_left_center_person" to R.string.event_warning_left_center_person,
+        "event_obstacle_left_center_vehicle" to R.string.event_warning_left_center_vehicle,
+        "event_obstacle_center_right_person" to R.string.event_warning_center_right_person,
+        "event_obstacle_center_right_vehicle" to R.string.event_warning_center_right_vehicle,
+        "event_obstacle_left_right_person" to R.string.event_warning_left_right_person,
+        "event_obstacle_left_right_vehicle" to R.string.event_warning_left_right_vehicle,
+        "event_obstacle_left_right" to R.string.event_warning_left_right,
+    )
+
+    fun isObstacle(messageKey: String): Boolean =
+        messageKey.startsWith("event_obstacle_") && messageKey in byKey
+
     @StringRes
-    fun resourceFor(messageKey: String): Int? = byKey[messageKey]
+    fun resourceFor(messageKey: String, warning: Boolean = false): Int? =
+        if (warning) warningBodies[messageKey] ?: byKey[messageKey] else byKey[messageKey]
 }

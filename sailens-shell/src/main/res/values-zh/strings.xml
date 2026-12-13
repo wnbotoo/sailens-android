@@ -283,19 +283,6 @@
     <string name="btn_reset">重置</string>
     <string name="settings_saved">设置已保存</string>
 
-    <!--
-      事件消息。
-
-      行走场景的文案守则：
-      1. 越短越好。中文 TTS 1.0x 下每字约 0.18 秒；按 1.2 m/s 步速，多两个字就多走 0.4 米。
-      2. 不写"请小心/请注意"。它不改变用户的任何动作（用户本来就在小心），只增加播报时长。
-      3. 不写"疑似"。盲人无法验证不确定性，"疑似有车"和"有车"对应的动作完全一样（停下）。
-         该说就直说，不够确定就提高阈值别说。
-      4. 只描述"是什么/在哪"。紧迫前缀和方向后缀由 event_modifier_* 拼上去，见 SceneEventTextResolver。
-    -->
-
-    <!-- 修饰：前缀/后缀模板。%1$s 是基础文案。 -->
-    <string name="event_modifier_near">注意，%1$s</string>
     <string name="event_modifier_bias_left">%1$s，靠左</string>
     <string name="event_modifier_bias_right">%1$s，靠右</string>
 
@@ -306,26 +293,41 @@
     <string name="event_obstacle_front_right">右前方有障碍</string>
     <string name="event_obstacle_left_center">左侧和前方有障碍</string>
     <string name="event_obstacle_center_right">前方和右侧有障碍</string>
-    <string name="event_obstacle_left_right">左右两侧都有障碍</string>
+    <string name="event_obstacle_left_right">左右都有障碍</string>
     <string name="event_obstacle_multiple">多个方向有障碍</string>
-    <string name="event_obstacle_left_person">左侧有行人</string>
-    <string name="event_obstacle_center_person">前方有行人</string>
-    <string name="event_obstacle_right_person">右侧有行人</string>
-    <string name="event_obstacle_front_left_person">左前方有行人</string>
-    <string name="event_obstacle_front_right_person">右前方有行人</string>
-    <string name="event_obstacle_left_center_person">左侧和前方有行人</string>
-    <string name="event_obstacle_center_right_person">前方和右侧有行人</string>
-    <string name="event_obstacle_left_right_person">左右两侧有行人</string>
-    <string name="event_obstacle_multiple_person">多个方向有行人</string>
-    <string name="event_obstacle_left_vehicle">左侧有车辆</string>
-    <string name="event_obstacle_center_vehicle">前方有车辆</string>
-    <string name="event_obstacle_right_vehicle">右侧有车辆</string>
-    <string name="event_obstacle_front_left_vehicle">左前方有车辆</string>
-    <string name="event_obstacle_front_right_vehicle">右前方有车辆</string>
-    <string name="event_obstacle_left_center_vehicle">左侧和前方有车辆</string>
-    <string name="event_obstacle_center_right_vehicle">前方和右侧有车辆</string>
-    <string name="event_obstacle_left_right_vehicle">左右两侧有车辆</string>
-    <string name="event_obstacle_multiple_vehicle">多个方向有车辆</string>
+    <string name="event_obstacle_left_person">左侧有人</string>
+    <string name="event_obstacle_center_person">前方有人</string>
+    <string name="event_obstacle_right_person">右侧有人</string>
+    <string name="event_obstacle_front_left_person">左前方有人</string>
+    <string name="event_obstacle_front_right_person">右前方有人</string>
+    <string name="event_obstacle_left_center_person">左侧和前方有人</string>
+    <string name="event_obstacle_center_right_person">前方和右侧有人</string>
+    <string name="event_obstacle_left_right_person">左右都有人</string>
+    <string name="event_obstacle_multiple_person">多个方向有人</string>
+    <string name="event_obstacle_left_vehicle">左侧有车</string>
+    <string name="event_obstacle_center_vehicle">前方有车</string>
+    <string name="event_obstacle_right_vehicle">右侧有车</string>
+    <string name="event_obstacle_front_left_vehicle">左前方有车</string>
+    <string name="event_obstacle_front_right_vehicle">右前方有车</string>
+    <string name="event_obstacle_left_center_vehicle">左侧和前方有车</string>
+    <string name="event_obstacle_center_right_vehicle">前方和右侧有车</string>
+    <string name="event_obstacle_left_right_vehicle">左右都有车</string>
+    <string name="event_obstacle_multiple_vehicle">多个方向有车</string>
+
+    <!-- 中文示警沿用普通句的主体。 -->
+    <string name="event_warning_left_person">@string/event_obstacle_left_person</string>
+    <string name="event_warning_left_vehicle">@string/event_obstacle_left_vehicle</string>
+    <string name="event_warning_left">@string/event_obstacle_left</string>
+    <string name="event_warning_right_person">@string/event_obstacle_right_person</string>
+    <string name="event_warning_right_vehicle">@string/event_obstacle_right_vehicle</string>
+    <string name="event_warning_right">@string/event_obstacle_right</string>
+    <string name="event_warning_left_center_person">@string/event_obstacle_left_center_person</string>
+    <string name="event_warning_left_center_vehicle">@string/event_obstacle_left_center_vehicle</string>
+    <string name="event_warning_center_right_person">@string/event_obstacle_center_right_person</string>
+    <string name="event_warning_center_right_vehicle">@string/event_obstacle_center_right_vehicle</string>
+    <string name="event_warning_left_right_person">@string/event_obstacle_left_right_person</string>
+    <string name="event_warning_left_right_vehicle">@string/event_obstacle_left_right_vehicle</string>
+    <string name="event_warning_left_right">@string/event_obstacle_left_right</string>
     <string name="event_blocked">前方不通</string>
     <string name="event_path_complex">前方路况复杂</string>
     <string name="event_narrowing">通道变窄</string>
@@ -429,9 +431,12 @@
 
     <!-- 接地点距离（调试诊断） -->
     <string name="btn_open_tts_duration">语音时长</string>
-    <string name="settings_diagnostics_tts_duration_supporting">按你的语速测量每句导航提示的时长，供喇叭模型使用</string>
+    <string name="settings_diagnostics_tts_duration_supporting">测量导航语音时长，对比新旧障碍物提示</string>
     <string name="title_tts_duration_page">语音时长</string>
-    <string name="tts_duration_intro">用一个单独的语音引擎、按你的语速，把每句导航提示各念三遍并记录时长。请先停止导航，并保持周围安静。结果表格保存在手机上。</string>
+    <string name="tts_duration_intro">请先停止导航，保持周围安静。独立语音引擎按你的语速把每句念三遍。现行紧急或近距障碍物提示最低为 1.65 倍速。对照会混合播放新旧文案，结果保存在手机上。</string>
+    <string name="tts_duration_guidance">全部现行导航提示</string>
+    <string name="tts_duration_quick">障碍物新旧文案快速对照</string>
+    <string name="tts_duration_obstacles">障碍物新旧文案完整对照</string>
     <string name="tts_duration_measure_zh">测量中文</string>
     <string name="tts_duration_measure_en">测量英文</string>
     <string name="tts_duration_cancel">停止测量</string>

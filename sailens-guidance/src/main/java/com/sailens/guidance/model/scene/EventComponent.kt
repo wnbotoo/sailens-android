@@ -35,7 +35,7 @@ data class EventComponent(
  * One tracked hazard in a zone of an obstacle event.
  *
  * @param todayNear `distance == NEAR`.
- * @param speechNear NEAR as the prompt says it: what the NEAR prefix and its credit go by.
+ * @param speechNear Whether this track contributes NEAR to the event and its stage credit.
  * @param ownPriority the priority this track's event would take were it alone in its zone.
  */
 data class HazardRef(

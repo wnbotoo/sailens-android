@@ -41,8 +41,8 @@ import kotlin.math.abs
  *
  * The distance's effect is treatment against baseline *under the same assumption*. A prompt counts as heard
  * only if the device made the identical offer and delivered it; any other prompt's delivery is
- * unknown and counted apart. A prompt's change is judged on what is spoken -- key, priority, the
- * NEAR prefix, the direction suffix -- not on event metadata (no event string has a placeholder;
+ * unknown and counted apart. The comparison keeps key, priority, NEAR and direction distinct even
+ * when the same warning covers two combinations (no event string has a placeholder;
  * `SceneEventStringsTest` in the shell checks that).
  *
  * Geometry: a capture's recorded geometry (schema 1.4), with only the phone height replaced outside
@@ -205,9 +205,7 @@ internal class GroundContactEvaluation(private val phone: PhoneGeometrySettings)
     }
 
     /**
-     * What a prompt makes the user hear and how it competes for the speaker: the message, the NEAR
-     * prefix, the direction suffix, and the priority. Event metadata such as `messageParams` is not
-     * spoken.
+     * The inputs to wording and speech arbitration. Event metadata such as `messageParams` is not spoken.
      */
     private data class Spoken(val messageKey: String, val priority: String, val near: Boolean, val direction: String?)
 

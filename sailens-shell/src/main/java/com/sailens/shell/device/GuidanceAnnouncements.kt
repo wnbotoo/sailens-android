@@ -15,11 +15,15 @@ import com.sailens.output.Announcement
 class GuidanceAnnouncements(
     private val textResolver: SceneEventTextResolver,
 ) {
-    fun announcementFor(event: SceneEvent): Announcement = Announcement(
-        id = event.id.toString(),
-        key = event.messageKey,
-        text = textResolver.resolve(event.toSceneEventText()),
-        priority = SpeechScale.of(event),
-        expiresAtMs = event.expiresAt,
-    )
+    fun announcementFor(event: SceneEvent): Announcement {
+        val wording = event.toSceneEventText()
+        return Announcement(
+            id = event.id.toString(),
+            key = event.messageKey,
+            text = textResolver.resolve(wording),
+            priority = SpeechScale.of(event),
+            expiresAtMs = event.expiresAt,
+            minimumSpeechRate = wording.minimumSpeechRate,
+        )
+    }
 }

@@ -15,9 +15,8 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * The debug TTS-duration tool: measures every Guidance sentence in one
- * language at the user's speech rate and writes the table under [outputDir], numbers and the
- * sentences only, for `docs/experiments/`.
+ * Measures one set in one language at the user's speech rate. The local report includes
+ * the actual playback order so a recording can be aligned to the callbacks.
  */
 internal class TtsDurationViewModel(
     private val probe: TtsDurationProbe,
@@ -26,6 +25,7 @@ internal class TtsDurationViewModel(
 ) : ViewModel() {
 
     data class State(
+        val set: DurationSet = DurationSet.GUIDANCE,
         val running: Boolean = false,
         val done: Int = 0,
         val total: Int = 0,
@@ -39,18 +39,25 @@ internal class TtsDurationViewModel(
     val state: StateFlow<State> = _state.asStateFlow()
     private var job: Job? = null
 
+    fun select(set: DurationSet) {
+        if (job?.isActive != true) _state.value = State(set = set)
+    }
+
     fun measure(locale: Locale) {
         if (job?.isActive == true) return
-        _state.value = State(running = true)
+        val set = _state.value.set
+        _state.value = State(set = set, running = true)
         job = viewModelScope.launch {
-            val report = probe.measure(locale, settings.settings.value.speechRate, REPETITIONS) { done, total ->
+            val report = probe.measure(locale, set, settings.settings.value.speechRate, REPETITIONS) { done, total ->
                 _state.update { it.copy(done = done, total = total) }
             }
             val stamp = SimpleDateFormat("yyyy-MM-dd'T'HH-mm-ss", Locale.ROOT).format(Date())
-            val table = TtsDurationProbe.markdown(report, stamp)
+            val table = TtsDurationProbe.markdown(report, stamp, includeTrials = false)
             val file = runCatching {
                 outputDir.mkdirs()
-                File(outputDir, "tts-durations-${locale.toLanguageTag()}-$stamp.md").apply { writeText(table) }
+                File(outputDir, "tts-durations-${set.name.lowercase()}-${locale.toLanguageTag()}-$stamp.md").apply {
+                    writeText(TtsDurationProbe.markdown(report, stamp))
+                }
             }.getOrNull()
             _state.update {
                 it.copy(running = false, table = table, savedTo = file?.absolutePath, problem = report.problem ?: if (file == null) "could not write the table" else null)

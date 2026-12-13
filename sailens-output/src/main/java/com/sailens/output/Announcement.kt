@@ -28,6 +28,8 @@ public data class Announcement(
      * stale speech look fresh, nor fresh speech look stale.
      */
     val expiresAtMs: Long,
+    /** Optional lower bound for this utterance only, relative to the engine's normal rate. */
+    val minimumSpeechRate: Float? = null,
 ) {
     public fun isExpired(nowMs: Long): Boolean = nowMs > expiresAtMs
 }

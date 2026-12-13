@@ -203,9 +203,10 @@ reproduces the device exactly, which a test checks) or `ALL_DELIVERED` (no revok
 - It counts a prompt as **heard** when the device made the identical offer and did not revoke it.
   That is a delivery proxy, not proof the prompt was played to the end: a prompt delivered by
   vibration or the status card alone, or speech that started and was then cut off, counts too (the
-  report keeps the word "heard"). Other prompts have unknown delivery and are counted apart. A prompt changes only if what
-  is spoken changes: the key, the priority, the NEAR prefix or the direction suffix
-  (`SceneEventStringsTest` checks that no event string has a placeholder).
+  report keeps the word "heard"). Other prompts have unknown delivery and are counted apart.
+  The comparison tracks key, priority, NEAR and direction separately. A change to NEAR can count
+  even when the words stay the same. Either NEAR or CRITICAL sets a minimum rate of 1.65× for built-in
+  obstacle speech. Screen readers and the status card use the same text without a speed override. `SceneEventStringsTest` checks that the base message takes no parameters.
 
 ## 6. Depth input transform and ground fit
 

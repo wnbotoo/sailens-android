@@ -12,14 +12,14 @@ import java.util.UUID
 /**
  * Which hazard a prompt speaks for, and for which stage.
  *
- * What a prompt says out loud is a category word (the primary's, kept on a merge only when every component
- * agrees), the zones, the NEAR prefix (from the nearest in a zone) and its priority. Credit goes only to the
- * tracks those words are true of:
+ * The event names the primary's category (kept on a merge only when every component agrees) and the
+ * zones. NEAR and CRITICAL are distinct stages here even though either triggers the same urgency cue.
+ * Stage credit does not establish that a listener could distinguish the two.
  * - **FIRST**: the primary of each spoken zone ([Role.PRIMARY]); another track in that zone whose category
  *   word is the spoken one is covered by the same prompt ([Role.COVERED]); any other track there, including
  *   a primary whose word a merge replaced, is [Role.AMBIGUOUS].
  * - **NEAR**: only a track that is NEAR on this frame, in a spoken zone, of the spoken category or under the
- *   generic word; a NEAR track of another category makes the prefix ambiguous.
+ *   generic word; a NEAR track of another category makes the distance attribution ambiguous.
  * - **CRITICAL**: only a CRITICAL prompt, and only to a track whose own priority is CRITICAL.
  *
  * Ambiguous credit is listed apart and never counts.

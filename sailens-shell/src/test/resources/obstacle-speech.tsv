@@ -1,0 +1,28 @@
+key	zh	en	warning_zh	warning_en
+event_obstacle_center_person	前方有人	Person ahead	前方有人	Person ahead
+event_obstacle_center_vehicle	前方有车	Vehicle ahead	前方有车	Vehicle ahead
+event_obstacle_center	前方有障碍	Obstacle ahead	前方有障碍	Obstacle ahead
+event_obstacle_left_person	左侧有人	Person on the left	左侧有人	Person on left
+event_obstacle_left_vehicle	左侧有车	Vehicle on the left	左侧有车	Vehicle on left
+event_obstacle_left	左侧有障碍	Obstacle on the left	左侧有障碍	Obstacle on left
+event_obstacle_right_person	右侧有人	Person on the right	右侧有人	Person on right
+event_obstacle_right_vehicle	右侧有车	Vehicle on the right	右侧有车	Vehicle on right
+event_obstacle_right	右侧有障碍	Obstacle on the right	右侧有障碍	Obstacle on right
+event_obstacle_left_center_person	左侧和前方有人	Person on the left and ahead	左侧和前方有人	People on the left and ahead
+event_obstacle_left_center_vehicle	左侧和前方有车	Vehicle on the left and ahead	左侧和前方有车	Vehicles on the left and ahead
+event_obstacle_left_center	左侧和前方有障碍	Obstacles on the left and ahead	左侧和前方有障碍	Obstacles on the left and ahead
+event_obstacle_center_right_person	前方和右侧有人	Person ahead and on the right	前方和右侧有人	People ahead and on the right
+event_obstacle_center_right_vehicle	前方和右侧有车	Vehicle ahead and on the right	前方和右侧有车	Vehicles ahead and on the right
+event_obstacle_center_right	前方和右侧有障碍	Obstacles ahead and on the right	前方和右侧有障碍	Obstacles ahead and on the right
+event_obstacle_left_right_person	左右都有人	People on both sides	左右都有人	People both sides
+event_obstacle_left_right_vehicle	左右都有车	Vehicles on both sides	左右都有车	Vehicles both sides
+event_obstacle_left_right	左右都有障碍	Obstacles on both sides	左右都有障碍	Obstacles both sides
+event_obstacle_multiple_person	多个方向有人	People in multiple directions	多个方向有人	People in multiple directions
+event_obstacle_multiple_vehicle	多个方向有车	Vehicles in multiple directions	多个方向有车	Vehicles in multiple directions
+event_obstacle_multiple	多个方向有障碍	Obstacles in multiple directions	多个方向有障碍	Obstacles in multiple directions
+event_obstacle_front_left_person	左前方有人	Person on the front left	左前方有人	Person on the front left
+event_obstacle_front_left_vehicle	左前方有车	Vehicle on the front left	左前方有车	Vehicle on the front left
+event_obstacle_front_left	左前方有障碍	Obstacle on the front left	左前方有障碍	Obstacle on the front left
+event_obstacle_front_right_person	右前方有人	Person on the front right	右前方有人	Person on the front right
+event_obstacle_front_right_vehicle	右前方有车	Vehicle on the front right	右前方有车	Vehicle on the front right
+event_obstacle_front_right	右前方有障碍	Obstacle on the front right	右前方有障碍	Obstacle on the front right

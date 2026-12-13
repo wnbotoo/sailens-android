@@ -67,7 +67,7 @@ class EventMerger {
         val maxConfidence = events.maxOf { it.confidence }
         val maxSeverity = events.maxOf { it.severity }
         val firstEvent = events.first()
-        // 合并后取最近的距离：一旦任一方位上有近处障碍，整条提示都该带紧迫前缀。
+        // 一旦任一方位上有近处障碍，整条提示都应标为近距。
         val nearestDistance = events.mapNotNull { it.distance }.minOrNull()
         // 方向后缀必须按**合并后**的方位集合重新校验。单条事件各自合规不代表合起来合规：
         // "前方有人（靠左）" 和 "左侧有人（无后缀）" 合并后是"左侧和前方有人"，
@@ -140,7 +140,7 @@ class EventMerger {
      * 只有全部事件同属一个类别时才保留类别后缀，否则退回只带方位的泛化文案。
      *
      * 这里必须保留 null（无后缀 = 静态/未知障碍）参与比较，不能用 mapNotNull 过滤掉：
-     * 把"行人 + 静态障碍"过滤成只剩 person，会播成"左侧和前方有行人"，等于凭空把一个
+     * 把"行人 + 静态障碍"过滤成只剩 person，会播成"左侧和前方有人"，等于凭空把一个
      * 静止物体说成了人。
      */
     private fun sharedObstacleCategorySuffix(events: List<SceneEvent>): String? {
