@@ -112,6 +112,7 @@ python scripts/verify-no-process-history.py
   `main`, no amending a pushed commit. Fix mistakes with a new commit that reverts or corrects them.
   A force-push does not just inconvenience clones: anything built on a rewritten commit is orphaned
   from this history, and reconciling it costs far more than the tidy log was worth.
+- Follow [`CONTRIBUTING.md`](CONTRIBUTING.md) for branch naming, Conventional Commit messages and PR titles, the PR template, and the merge workflow. Use `codex/` only as the branch namespace for Codex-assisted tasks; it does not replace the change type in commit or PR titles. Squash topic branches through PRs only — this adds a new commit and never permits rewriting published `main` history.
 - Keep navigation logic free of UI: `sailens-guidance` has no Compose dependency, and that is what keeps it a separate module from the shell.
 - If you change frame resolution/format, update both camera use-case config and ML preprocessing assumptions.
 - If you change model files, update `ModelCatalog` / the host's `ModelSourceResolver` binding; if you change class counts, mask coefficient counts, resize filter, or backend targets, update `SailensRuntimeProfile.kt` first. Only change `SemanticModelConfig` or `DetectionModelConfig` when the model contract/defaults change.
