@@ -138,6 +138,9 @@ unofficial translation would create ambiguity about which version controls.
 
 Issues and pull requests are welcome. Contributions are accepted under Apache-2.0.
 
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for branch naming, commit message format, pull request
+requirements, and merge workflow.
+
 Because the repository ships no weights, running the app end-to-end means supplying your own
 `sem.tflite` and `det.tflite` first. Unit tests (`./gradlew build`) run without any model.
 
