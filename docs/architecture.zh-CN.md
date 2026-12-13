@@ -572,7 +572,7 @@ composite build 已经是落地架构的一部分，并已用真实 Android reso
 ## 8. 许可证与仓库边界
 
 - Sailens Android 采用 Apache-2.0，不提交模型权重。
-- 官方发行版按当前打包模型采用 AGPL-3.0，并保持免费、永久非商业。模型和数据集条款（包括 Cityscapes 限制）独立于平台代码许可；详见[官方发行仓库](https://github.com/wnbotoo/sailens-app)。
+- 官方发行版按当前打包模型采用 AGPL-3.0，目前免费提供，并以志愿、非商业方式维护。模型和数据集条款（包括 Cityscapes 限制）独立于平台代码许可；详见[官方发行仓库](https://github.com/wnbotoo/sailens-app)。
 - 仓库依赖图而不是共同 source history 是代码边界。
 - 已公开 main 历史保持 append-only，保留正式版本提交和 tag 的可复现性，不重写平台历史或重建发行仓库。
 

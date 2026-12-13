@@ -8,15 +8,15 @@
 > entering any commit.
 > With no weights present, nothing fails: preflight finds no model and, since this build promises
 > nothing, the app opens on a zero-pipeline screen that points here. An edition that declares
-> navigation required treats a missing or mismatched model as a configuration failure instead — a
+> Guidance required treats a missing or mismatched model as a configuration failure instead — a
 > fatal screen, a haptic signal and the reason spoken aloud (architecture.md §5.2). A model that
 > passes preflight but cannot start on a particular device is a runtime failure and shows the
 > retryable start-analysis error.
 
-Sailens splits the blind-navigation problem into two models:
+The current Guidance pipeline uses two models to derive limited scene cues:
 
-- `sem` — semantic walkable-area model: where you can walk, road boundaries, ground classes.
-- `det` — realtime obstacle model: bounding-box detection. Obstacle shape and occlusion are derived
+- `sem` — semantic segmentation model: assigns image regions labels from a fixed dataset taxonomy. These labels are not a verified map of safe or walkable ground.
+- `det` — object-detection model: attempts to produce bounding boxes for classes in a fixed taxonomy. It may miss objects, misclassify them, or return incorrect boxes. Obstacle shape and occlusion are derived
   by cross-validating det boxes against the sem mask (see `ObstacleOcclusionAnalyzer`); there is no
   separate instance-segmentation model.
 

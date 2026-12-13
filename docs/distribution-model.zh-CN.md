@@ -20,7 +20,7 @@ Sailens 有一个 Android 平台，以及一个官方维护的 Android 发行版
 **Sailens 官方 Android 发行版 —— `wnbotoo/sailens-app`**
 
 - Sailens 官方维护、面向最终用户的一方应用；
-- 以产品名 **Sailens** 通过 [GitHub Releases](https://github.com/wnbotoo/sailens-app/releases) 公开发行，保持免费、永久非商业；
+- 以产品名 **Sailens** 通过 [GitHub Releases](https://github.com/wnbotoo/sailens-app/releases) 公开发行，目前免费提供，并以志愿、非商业方式维护；
 - 是 Sailens Android 之上的薄 host，通过精确 git-submodule pin + Gradle composite build
   消费平台；
 - 自己拥有官方 model bundle、产品 identity、capability expectation、发布配置、商店资产和

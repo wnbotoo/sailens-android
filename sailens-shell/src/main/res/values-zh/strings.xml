@@ -16,7 +16,7 @@
     <string name="status_label_starting">正在启动</string>
     <string name="status_label_standby">待机</string>
     <string name="status_label_latest_guidance">最新提示</string>
-    <string name="status_label_monitoring">正在观察前方</string>
+    <string name="status_label_monitoring">正在分析画面</string>
     <string name="status_label_paused">提示暂停</string>
     <string name="status_label_path_paused">通行判断暂停</string>
     <string name="status_error_title">分析已停止</string>
@@ -68,26 +68,26 @@
     <string name="settings_section_about">关于</string>
     <string name="settings_app_license_label">许可证与源代码</string>
     <string name="settings_open_source_label">开源许可</string>
-    <string name="about_tagline">Sailens 是一款端侧智能镜头，为盲人/低视力用户描述前方道路。</string>
+    <string name="about_tagline">Sailens 是一款实验性软件，尝试根据摄像头画面中的部分物体和视觉特征提供有限的语音与触觉提示。</string>
     <string name="settings_section_safety">安全须知</string>
-    <string name="safety_notice_assistive_only">Sailens 是辅助工具，不能替代盲杖、导盲犬或定向行走训练。请继续用你熟悉的方式确认前方安全。</string>
-    <string name="safety_notice_no_prompt">没有提示不等于前方能走。Sailens 看不到楼梯、路缘和落差，不能指引过马路，也看不到摄像头视野以外的东西。玻璃门、水面和雕塑这类不常见的物体可能漏检，请不要依赖它排除这些危险。</string>
-    <string name="safety_notice_walking">只在步行时使用，不支持跑步或其他移动方式。请把手机竖着拿在胸前，后置摄像头朝向前进方向。</string>
-    <string name="safety_notice_background">熄屏或切到后台时，摄像头会停止，什么都没有在检测。</string>
-    <string name="safety_notice_interruption_vibration">手机静音或开启免打扰时，辅助中断可能没有震动。</string>
-    <string name="safety_notice_privacy">画面只在这台手机上处理，不会上传。</string>
+    <string name="safety_notice_assistive_only">Sailens 是实验性软件，不是导航系统或安全设备。它可能漏掉危险、误认物体，或给出延迟、不完整、错误的提示，也可能完全没有提示。不要将它作为主要或唯一的出行辅助工具，也不要依靠它判断是否可以行走或过马路。请继续使用你原本依赖的辅助工具和安全方法，包括盲杖、导盲犬、定向与行走训练。不要因为 Sailens 而减少或改变它们的使用。</string>
+    <string name="safety_notice_no_prompt">任何提示都不构成安全保证；没有提示也不能证明前方安全。Sailens 不检测楼梯、路缘或落差，不评估道路交通，也不提供过马路指引；它只能处理摄像头视野内的部分画面。模型可能漏掉玻璃、水面、不常见物体，以及未被模型涵盖的危险。绝不要依靠 Sailens 排除危险。</string>
+    <string name="safety_notice_walking">Guidance 仅面向步行场景，但尚未被验证为适合安全步行。它不适用于跑步或其他移动方式。有限的实地录制使用的是竖直拿在胸前、后置摄像头朝向前方的手机；其他持握方式尚未评估。</string>
+    <string name="safety_notice_background">熄屏或应用进入后台时，摄像头会停止，也不会继续分析新的画面。处于这些状态时，不要认为 Sailens 仍在分析周围环境。</string>
+    <string name="safety_notice_interruption_vibration">手机静音或开启免打扰时，中断震动可能无法送达。</string>
+    <string name="safety_notice_privacy">官方 Sailens 发行版中的 Guidance 相机画面只在本机处理，不会发送到 Sailens 运营的服务器。</string>
     <string name="safety_notice_title">开始之前请读一下</string>
     <string name="safety_notice_footer">设置里的“安全须知”随时可以再看。</string>
     <string name="safety_notice_confirm">我知道了，开始</string>
     <string name="oss_title">开源许可</string>
     <string name="label_speech_rate">语速</string>
     <string name="settings_speech_rate_value">%1$.1f 倍速</string>
-    <string name="settings_speech_rate_sample">前方有人，靠左</string>
+    <string name="settings_speech_rate_sample">可能检测到前方有人</string>
     <string name="btn_preview_speech_rate">试听当前语速</string>
     <string name="label_feedback_speech">语音提醒</string>
     <string name="label_feedback_haptics">导航提示震动</string>
-    <string name="settings_feedback_speech_supporting">开启后，在辅助过程中播报前方风险和行走提示。</string>
-    <string name="settings_feedback_haptics_supporting">开启后用震动传达障碍物方位和路况提示。关闭语音后，震动就是唯一的提示通道。</string>
+    <string name="settings_feedback_speech_supporting">Guidance 运行时播报应用生成的提示和状态提醒。提示可能错误或不完整。</string>
+    <string name="settings_feedback_haptics_supporting">使用震动模式传达应用生成的部分提示；它们不能完整、可靠地反映周围危险。关闭语音后，震动是唯一的提示通道。</string>
     <!-- "看不清"的震动。兜底、语音失效、辅助中断都不看它，文案里明说，不是隐藏例外。 -->
     <string name="label_feedback_fault_haptics">故障告警震动</string>
     <string name="settings_feedback_fault_haptics_supporting">镜头被遮挡、光线不足或识别不到地面时震动（长-短-长）。无论这里怎么设置，语音告警未能及时说出、语音失效或辅助中断时，应用都会请求震动。</string>
@@ -96,12 +96,12 @@
     <!-- 震动词汇表 -->
     <string name="settings_section_haptic_vocabulary">震动含义</string>
     <string name="settings_haptic_vocabulary_intro">点按任意一行可以试一下手感。记住这几种节奏后，关掉语音也能出行。</string>
-    <string name="haptic_label_left">左侧有障碍</string>
-    <string name="haptic_label_ahead">前方有障碍</string>
-    <string name="haptic_label_right">右侧有障碍</string>
-    <string name="haptic_label_multiple">两侧都有障碍</string>
-    <string name="haptic_label_blocked">前方不通，请停下</string>
-    <string name="haptic_label_notice">一般提示，如路口、红绿灯</string>
+    <string name="haptic_label_left">左侧可能有障碍</string>
+    <string name="haptic_label_ahead">前方可能有障碍</string>
+    <string name="haptic_label_right">右侧可能有障碍</string>
+    <string name="haptic_label_multiple">两侧可能有障碍</string>
+    <string name="haptic_label_blocked">前方可能有阻挡，请停下确认</string>
+    <string name="haptic_label_notice">一般场景提示，例如可能是路口</string>
     <!-- 镜头被挡、太暗、认不出地面都用这个节奏：此时没有"前方不通"不代表能走。 -->
     <string name="haptic_label_sensor_failure">看不清前方能否通行，请停下确认</string>
     <string name="haptic_label_speech_unavailable">语音坏了，只剩震动</string>
@@ -125,9 +125,9 @@
     <string name="settings_path_complex_off_note">路况复杂提示已关闭：只提示障碍物和前方不通（语音和震动都是）。原因：它没有方向、难以行动，而且会和障碍物提示抢喇叭。"前方"震动里，原来有一部分来自路况复杂，现在不再有了。</string>
     <string name="settings_section_perception">感知</string>
     <string name="label_perception_profile_basic">基础</string>
-    <string name="settings_perception_basic_supporting">仅可通行区域与方向提示，最稳定省电</string>
+    <string name="settings_perception_basic_supporting">仅运行语义分割；模型标签不是经过验证的安全或可通行区域地图。</string>
     <string name="label_perception_profile_default">标准</string>
-    <string name="settings_perception_default_supporting">增加障碍物识别：行人、车辆及路面物体</string>
+    <string name="settings_perception_default_supporting">另外尝试检测行人、车辆等部分物体类别；可能漏检或误检。</string>
     <string name="settings_perception_apply_hint">更改将在下次开始导航时生效</string>
     <string name="title_live_pipeline_debug">实时 Pipeline 调试</string>
     <string name="debug_safety_state">安全状态：%1$s</string>

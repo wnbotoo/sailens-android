@@ -20,7 +20,7 @@ Sailens has one Android platform and one first-party Android distribution.
 **Official Sailens Android distribution — `wnbotoo/sailens-app`**
 
 - the first-party application maintained by Sailens for end users;
-- published under the product name **Sailens** via [GitHub Releases](https://github.com/wnbotoo/sailens-app/releases); maintained free and permanently non-commercial;
+- published under the product name **Sailens** via [GitHub Releases](https://github.com/wnbotoo/sailens-app/releases); currently offered free of charge and maintained on a voluntary, non-commercial basis;
 - a thin host over Sailens Android, consumed through an exact git-submodule pin and Gradle composite
   build;
 - owns the official model bundle, product identity, capability expectations, release configuration,

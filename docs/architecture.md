@@ -613,7 +613,7 @@ resources, assets and CMake setup.
 ## 8. Licensing boundary
 
 - Sailens Android is Apache-2.0 and ships no model weights.
-- The official distribution is AGPL-3.0 under its current bundled-model choices and is maintained as a free, permanently non-commercial project. Its model and dataset terms, including Cityscapes restrictions, are separate from the platform's code licence; see the [official distribution repository](https://github.com/wnbotoo/sailens-app).
+- The official distribution is AGPL-3.0 under its current bundled-model choices and is currently offered free of charge and maintained on a voluntary, non-commercial basis. Its model and dataset terms, including Cityscapes restrictions, are separate from the platform's code licence; see the [official distribution repository](https://github.com/wnbotoo/sailens-app).
 - The repository dependency graph, not shared source history, is the code boundary.
 - Published main history is append-only. Keep released commits and tags reproducible; do not rewrite platform history or recreate the official distribution repository.
 

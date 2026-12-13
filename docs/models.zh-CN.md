@@ -6,14 +6,14 @@
 > 放到约定路径即可运行。`app/src/main/assets/*.tflite` 已在 `.gitignore` 中，本地工作区可以
 > 放权重而不会进任何提交。
 > 没有权重时不会报错：preflight 发现没有模型，而这个版本没有承诺任何能力，所以应用会停在
-> zero-pipeline 屏，并指向这里。声明了导航为必需的 edition 则把缺失或不匹配的模型当作配置失败——
+> zero-pipeline 屏，并指向这里。声明 Guidance 为必需的 edition 则把缺失或不匹配的模型当作配置失败——
 > 进入 fatal 屏，先震动，再把原因说出来（architecture.zh-CN.md §5.2）。模型通过了 preflight、却在
 > 某台设备上起不来，属于运行时失败，显示可重试的「开始分析失败」。
 
-Sailens 按盲人辅助导航场景拆成两类模型：
+当前 Guidance pipeline 使用两类模型生成有限的场景提示：
 
-- `sem`：语义可行走区域模型，负责哪里能走、道路边界和地面类别。
-- `det`：实时障碍物模型，负责 bbox 检测。障碍物形状/遮挡由 det 框与 sem mask 交叉验证派生
+- `sem`：语义分割模型，按照固定的数据集 taxonomy 为画面区域分配类别标签。这些标签不是经过验证的安全或可通行区域地图。
+- `det`：物体检测模型，尝试检测固定类别表中的物体并生成边界框。它可能漏检、误分类或给出错误框。障碍物形状/遮挡由 det 框与 sem mask 交叉验证派生
   （见 `ObstacleOcclusionAnalyzer`），不依赖独立的实例分割模型。
 
 运行 profile 在 `app/src/main/java/com/sailens/app/SailensRuntimeProfile.kt` 定义；它决定模型角色参数、

@@ -4,9 +4,15 @@
 
 **Sailens** — *Smart AI LENS*.
 
-Android navigation assistance for blind and low-vision users. A camera-fed perception pipeline
-turns the scene in front of you into speech and haptics: where you can walk, where the road edge is,
-and what is in the way.
+An experimental Android platform for camera-based environmental cues intended for blind and
+low-vision users. Its models attempt to label selected visual features and detect selected object
+classes, then may produce speech and haptic prompts. It does not determine whether a route is safe,
+provide reliable navigation, or identify every hazard.
+
+> **Safety:** Experimental software. Prompts may be missing, delayed, incomplete, or wrong. No
+> prompt does not mean the way is clear. Never use Sailens to decide whether it is safe to walk or
+> cross a road, or as a primary or sole mobility aid. Continue using established mobility aids and
+> safety practices.
 
 **License: Apache-2.0.** No model weights ship with this repository — see
 [Bring your own model](#bring-your-own-model).
@@ -40,7 +46,7 @@ defer Maven publication are documented in
 This repository ships **no model weights**. The app resolves two graphs at runtime:
 
 ```text
-app/src/main/assets/sem.tflite     # semantic walkable-area segmentation
+app/src/main/assets/sem.tflite     # semantic segmentation (not a safe-walkable-area map)
 app/src/main/assets/det.tflite     # obstacle detection
 ```
 
@@ -51,7 +57,7 @@ model normally needs no code change**.
 
 With no weights present, nothing fails: preflight finds no model and, since this build promises
 nothing, the app opens on a zero-pipeline screen that points here. The official distribution, which declares
-navigation required, treats a missing or mismatched model as a configuration failure
+Guidance required, treats a missing or mismatched model as a configuration failure
 instead — a fatal screen, a haptic signal, and the reason spoken aloud. A model that passes preflight
 but cannot start on a particular device is a runtime failure and shows the retryable start-analysis
 error.

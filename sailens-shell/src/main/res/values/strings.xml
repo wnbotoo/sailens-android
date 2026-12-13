@@ -16,7 +16,7 @@
     <string name="status_label_starting">Starting</string>
     <string name="status_label_standby">Standby</string>
     <string name="status_label_latest_guidance">Latest guidance</string>
-    <string name="status_label_monitoring">Monitoring ahead</string>
+    <string name="status_label_monitoring">Analysis active</string>
     <string name="status_label_paused">Prompts paused</string>
     <string name="status_label_path_paused">Path alerts paused</string>
     <string name="status_error_title">Analysis stopped</string>
@@ -68,26 +68,26 @@
     <string name="settings_section_about">About</string>
     <string name="settings_app_license_label">License and source code</string>
     <string name="settings_open_source_label">Open-source licenses</string>
-    <string name="about_tagline">Sailens is an on-device smart lens that describes the path ahead for blind and low-vision users.</string>
+    <string name="about_tagline">Sailens is experimental software that attempts to provide limited audio and haptic cues about selected objects and visual features in the camera view.</string>
     <string name="settings_section_safety">Safety</string>
-    <string name="safety_notice_assistive_only">Sailens is an assistive tool. It does not replace a white cane, a guide dog or orientation and mobility training. Keep checking the way ahead the way you normally do.</string>
-    <string name="safety_notice_no_prompt">No prompt does not mean the way ahead is clear. Sailens cannot see stairs, curbs or drops, does not guide you across roads, and sees nothing outside the camera\'s view. It may miss glass doors, water and unusual objects such as sculptures; do not rely on it to rule these out.</string>
-    <string name="safety_notice_walking">Use Sailens only while walking. It does not support running or any other way of moving. Hold the phone upright at chest height, with the rear camera facing the way you are walking.</string>
-    <string name="safety_notice_background">When the screen turns off or the app goes to the background, the camera stops and nothing is being detected.</string>
-    <string name="safety_notice_interruption_vibration">Silent mode or Do Not Disturb may block the vibration that tells you guidance has stopped.</string>
-    <string name="safety_notice_privacy">Video is processed only on this phone and is not uploaded.</string>
+    <string name="safety_notice_assistive_only">Sailens is experimental software, not a navigation system or safety device. It may miss hazards, misidentify objects, or provide delayed, incomplete, incorrect, or no cues. Do not use it as your primary or sole mobility aid, or to decide whether it is safe to walk or cross a road. Continue using your established mobility aids and safety practices, including a white cane, guide dog, or orientation and mobility training. Do not reduce or change their use because of Sailens.</string>
+    <string name="safety_notice_no_prompt">A cue is not a safety guarantee, and no cue is not evidence that the way is clear. Sailens does not detect stairs, curbs, or drop-offs; it does not assess traffic or guide road crossings; and it sees only part of the scene within the camera\'s field of view. It may also miss glass, water, unusual objects, or hazards not represented in its models. Never rely on Sailens to rule out danger.</string>
+    <string name="safety_notice_walking">Guidance is intended for walking only, but has not been validated as safe for walking. It is not designed for running or other movement. Limited field recordings used a phone held upright at chest height with the rear camera facing forward; other positions have not been evaluated.</string>
+    <string name="safety_notice_background">When the screen turns off or the app moves to the background, the camera stops and no new scene analysis is performed. Do not assume Sailens is still analyzing the scene in these states.</string>
+    <string name="safety_notice_interruption_vibration">Silent mode or Do Not Disturb may prevent an interruption vibration from being delivered.</string>
+    <string name="safety_notice_privacy">In the official Sailens distribution, Guidance camera frames are processed on this device and are not sent to a Sailens-operated server.</string>
     <string name="safety_notice_title">Before you start</string>
     <string name="safety_notice_footer">You can read this again any time under Safety in Settings.</string>
     <string name="safety_notice_confirm">I understand, start</string>
     <string name="oss_title">Open-source licenses</string>
     <string name="label_speech_rate">Speech rate</string>
     <string name="settings_speech_rate_value">%1$.1f×</string>
-    <string name="settings_speech_rate_sample">Person ahead, keep left</string>
+    <string name="settings_speech_rate_sample">Possible person ahead</string>
     <string name="btn_preview_speech_rate">Preview speech rate</string>
     <string name="label_feedback_speech">Voice alerts</string>
     <string name="label_feedback_haptics">Navigation vibration</string>
-    <string name="settings_feedback_speech_supporting">Speak guidance and urgent risks during navigation.</string>
-    <string name="settings_feedback_haptics_supporting">Convey obstacle direction and path alerts through vibration. With voice off, vibration is the only channel.</string>
+    <string name="settings_feedback_speech_supporting">Speak app-generated cues and status alerts while Guidance is running. Cues may be wrong or incomplete.</string>
+    <string name="settings_feedback_haptics_supporting">Use vibration patterns for selected app-generated cues. They are not a complete or reliable indication of surrounding hazards. With voice off, vibration is the only cue channel.</string>
     <!-- The vibration for "Guidance cannot see". The fallback, voice-broken and
          guidance-interrupted alerts ignore it, and the text says so: not a hidden exception. -->
     <string name="label_feedback_fault_haptics">Fault alert vibration</string>
@@ -97,12 +97,12 @@
     <!-- Haptic vocabulary -->
     <string name="settings_section_haptic_vocabulary">What the vibrations mean</string>
     <string name="settings_haptic_vocabulary_intro">Tap any row to feel it. Once these rhythms are familiar you can walk with voice turned off.</string>
-    <string name="haptic_label_left">Obstacle on the left</string>
-    <string name="haptic_label_ahead">Obstacle ahead</string>
-    <string name="haptic_label_right">Obstacle on the right</string>
-    <string name="haptic_label_multiple">Obstacles on both sides</string>
-    <string name="haptic_label_blocked">Path blocked, stop</string>
-    <string name="haptic_label_notice">General notice, such as an intersection</string>
+    <string name="haptic_label_left">Possible obstacle on the left</string>
+    <string name="haptic_label_ahead">Possible obstacle ahead</string>
+    <string name="haptic_label_right">Possible obstacle on the right</string>
+    <string name="haptic_label_multiple">Possible obstacles on both sides</string>
+    <string name="haptic_label_blocked">Possible obstruction; stop and check</string>
+    <string name="haptic_label_notice">General scene cue, such as a possible intersection</string>
     <!-- Covered camera, too dark, or ground the model cannot recognise: in every case, no "path
          blocked" does not mean the way is clear. -->
     <string name="haptic_label_sensor_failure">Can\'t tell if the way ahead is clear, stop and check</string>
@@ -127,9 +127,9 @@
     <string name="settings_path_complex_off_note">Complex-path alerts are off: only obstacles and blocked paths are announced, in speech and vibration. They have no direction to act on, and they compete with obstacle alerts for the speaker. Some of the "ahead" vibrations used to come from them, and no longer do.</string>
     <string name="settings_section_perception">Perception</string>
     <string name="label_perception_profile_basic">Basic</string>
-    <string name="settings_perception_basic_supporting">Walkable-area and direction guidance only. Most stable and battery-friendly.</string>
+    <string name="settings_perception_basic_supporting">Runs semantic segmentation only; its labels are not a verified map of safe or walkable ground.</string>
     <string name="label_perception_profile_default">Standard</string>
-    <string name="settings_perception_default_supporting">Adds obstacle recognition: people, vehicles, and objects in your path.</string>
+    <string name="settings_perception_default_supporting">Also attempts to detect selected object classes, such as people and vehicles. Detections may be incomplete or incorrect.</string>
     <string name="settings_perception_apply_hint">Changes take effect the next time navigation starts.</string>
     <string name="title_live_pipeline_debug">Live pipeline debug</string>
     <string name="debug_safety_state">Safety state: %1$s</string>
