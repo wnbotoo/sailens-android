@@ -325,7 +325,7 @@ public class SpeechManager(
         val now = atMs ?: SystemClock.elapsedRealtime()
 
         // 只有**严格更高**的优先级才能打断正在念的播报。否则一条 MEDIUM 的"路况复杂"会在
-        // CRITICAL 的"注意，前方有车"念到一半时把它 FLUSH 掉，而那条 CRITICAL 在冷却期内
+        // CRITICAL 的"前方有车"念到一半时把它 FLUSH 掉，而那条 CRITICAL 在冷却期内
         // 不会再播。同级也不打断：两句都只念半截，用户一句也没听全。
         val refusal = announcement.refusalAt(now, ledger)
         if (refusal != null) {
@@ -352,11 +352,12 @@ public class SpeechManager(
             owner = null,
             expiresAtMs = announcement.expiresAtMs,
             priority = announcement.priority,
+            minimumSpeechRate = announcement.minimumSpeechRate,
         )
         requestAudioFocus()
         latestUtteranceId = utteranceId
         lifecycle.submitting(entry, ttsGeneration)
-        val result = tts?.speak(text, queueMode, null, utteranceId) ?: TextToSpeech.ERROR
+        val result = submit(entry, queueMode)
         if (result == TextToSpeech.ERROR) {
             lifecycle.submitFailed(utteranceId)
             // A flush-mode request that failed may or may not have emptied the engine. Forget the
@@ -410,7 +411,12 @@ public class SpeechManager(
      *   "辅助已停止"这类状态提示必须说完，否则用户会继续举着一个不工作的手机往前走。受保护的时长
      *   有上限 [PROTECTED_NOTICE_MAX_MS]：丢一次完成回调不能让它永远压住导航。
      */
-    public fun speakSystemNotice(text: String, owner: SpeechOwner? = null, priority: Int? = null) {
+    public fun speakSystemNotice(
+        text: String,
+        owner: SpeechOwner? = null,
+        priority: Int? = null,
+        minimumSpeechRate: Float? = null,
+    ) {
         runOnMain {
             val utteranceId = "$SYSTEM_NOTICE_UTTERANCE_ID_PREFIX${nextSystemNoticeId++}"
             if (!_isReady) {
@@ -420,12 +426,14 @@ public class SpeechManager(
             }
             // The deadline is set below, once the engine has taken it, as it always was: the
             // protected time starts when the notice is queued, not before.
-            val submission = UtteranceLedger.Entry(id = utteranceId, text = text, owner = owner, expiresAtMs = null, priority = priority)
+            val submission = UtteranceLedger.Entry(
+                id = utteranceId, text = text, owner = owner, expiresAtMs = null, priority = priority,
+                minimumSpeechRate = minimumSpeechRate,
+            )
             requestAudioFocus()
             latestUtteranceId = utteranceId
             lifecycle.submitting(submission, ttsGeneration)
-            val result = tts?.speak(text, TextToSpeech.QUEUE_ADD, null, utteranceId)
-                ?: TextToSpeech.ERROR
+            val result = submit(submission, TextToSpeech.QUEUE_ADD)
             if (result == TextToSpeech.ERROR) {
                 lifecycle.submitFailed(utteranceId)
                 releaseAudioFocus()
@@ -492,6 +500,17 @@ public class SpeechManager(
         }
     }
 
+    // Select the rate on the main thread for every submission, including a replacement after
+    // withdrawal. A late stop callback must never change the rate of a newer utterance.
+    private fun submit(entry: UtteranceLedger.Entry, queueMode: Int): Int {
+        val engine = tts ?: return TextToSpeech.ERROR
+        val rate = entry.rateFor(speechRate)
+        if (engine.setSpeechRate(rate) == TextToSpeech.ERROR && rate != speechRate) {
+            engine.setSpeechRate(speechRate)
+        }
+        return engine.speak(entry.text, queueMode, null, entry.id)
+    }
+
     /** Whether [owner] has anything queued or speaking right now. Safe from any thread. */
     public fun hasQueued(owner: SpeechOwner): Boolean = ledger.has(owner)
 
@@ -510,8 +529,7 @@ public class SpeechManager(
         requestAudioFocus()
         lifecycle.submitting(entry, ttsGeneration, previousAttemptId = previousId)
         settlement.handingBack(entry, ttsGeneration)
-        val result = tts?.speak(entry.text, TextToSpeech.QUEUE_ADD, null, entry.id)
-            ?: TextToSpeech.ERROR
+        val result = submit(entry, TextToSpeech.QUEUE_ADD)
         if (result == TextToSpeech.ERROR) {
             lifecycle.submitFailed(entry.id)
             settlement.removed(listOf(entry))

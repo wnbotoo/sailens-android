@@ -8,7 +8,7 @@ import com.sailens.shell.device.toSceneEventText
 
 /**
  * `GuidanceAnnouncements.announcementFor` (`GuidanceAnnouncements.kt:18-24`), mirrored: the id, the key, the real
- * [SpeechScale.of] priority and the expiry as there. Only the words differ: `SceneEventTextResolver` reads string
+ * [SpeechScale.of] priority, minimum speech rate and expiry as there. Only the words differ: `SceneEventTextResolver` reads string
  * resources through a `Context`, so the words are [text], a rendering that changes whenever the inputs to the real
  * wording do. Kept in step with the file by `SimulatorMirrorPinTest`.
  */
@@ -19,11 +19,12 @@ internal object SimAnnouncements {
         text = text(event.toSceneEventText()),
         priority = SpeechScale.of(event),
         expiresAtMs = event.expiresAt,
+        minimumSpeechRate = event.toSceneEventText().minimumSpeechRate,
     )
 
     /**
-     * What `SceneEventTextResolver.resolve` is given, written out: the key, its parameters in the order the resolver
-     * passes them (sorted by name), the direction suffix and the "near" prefix, which it wraps in that order.
+     * The timeline records the key, sorted parameters, direction and near flag. Priority travels separately
+     * on the announcement. This records decision inputs even when two combinations sound the same.
      */
     fun text(event: SceneEventText): String = buildString {
         append(event.messageKey)

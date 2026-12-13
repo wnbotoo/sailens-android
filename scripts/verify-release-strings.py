@@ -22,8 +22,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-# The strings the app speaks announcements with: exactly the ones SceneEventStrings maps.
-MAPPING = ROOT / "sailens-shell/src/main/java/com/sailens/shell/device/SceneEventStrings.kt"
+DEVICE = ROOT / "sailens-shell/src/main/java/com/sailens/shell/device"
+SOURCES = (DEVICE / "SceneEventStrings.kt", DEVICE / "SceneEventTextResolver.kt")
 
 
 def find_aapt2() -> str:
@@ -49,9 +49,12 @@ def main() -> int:
     apks = sys.argv[1:] or sorted(glob.glob(str(ROOT / "app/build/outputs/apk/release/*.apk")))
     if not apks:
         sys.exit("verify-release-strings: no release APK; run :app:assembleRelease first")
-    wanted = set(re.findall(r"R\.string\.([a-z_]+)", MAPPING.read_text(encoding="utf-8")))
+    wanted = {
+        name for source in SOURCES
+        for name in re.findall(r"R\.string\.(event_[a-z_]+)", source.read_text(encoding="utf-8"))
+    }
     if not wanted:
-        sys.exit(f"verify-release-strings: found no R.string references in {MAPPING}")
+        sys.exit(f"verify-release-strings: found no event string references in {DEVICE}")
     dump = subprocess.run(
         [find_aapt2(), "dump", "resources", apks[-1]],
         check=True, capture_output=True, text=True, encoding="utf-8", errors="replace",

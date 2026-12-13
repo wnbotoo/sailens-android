@@ -24,7 +24,7 @@ import kotlinx.serialization.Serializable
 data class AnalysisConfig(
     // 事件输出策略
     val enableNarrowingEvents: Boolean = false,
-    /** 障碍物在近距离时加紧迫前缀（"注意，前方有人"）。 */
+    /** 在障碍物事件上保留距离，让近距离触发示警。CRITICAL 独立触发示警。 */
     val enableProximityPrefix: Boolean = true,
     /** 镜头遮挡 / 环境过暗的状态提示。用户无法自行察觉这类失效，默认必开。 */
     val enableSensorQualityEvents: Boolean = true,

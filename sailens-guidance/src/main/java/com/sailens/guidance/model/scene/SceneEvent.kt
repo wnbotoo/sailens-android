@@ -11,8 +11,8 @@ import java.util.UUID
 /**
  * 导航事件。
  *
- * [messageKey] 只描述"是什么/在哪个方位"。播报时还会拼上两个修饰：
- * - [distance] 为 [DistanceLevel.NEAR] 时加紧迫前缀（"注意，"）
+ * [messageKey] 只描述"是什么/在哪个方位"。障碍物提示还使用以下信息：
+ * - [distance] 为 [DistanceLevel.NEAR] 或 [priority] 为 [EventPriority.CRITICAL] 时触发一次示警。
  * - [directionHint] 保留给未来具有侧向连通证据的可执行后缀（"，靠左"）
  *
  * 当前事件生成器不会设置 [directionHint]：现有 suggestedBias 只是通行片段质心偏移，

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +21,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sailens.shell.R
+import com.sailens.shell.design.components.SelectableRow
 import com.sailens.shell.design.components.SailensScaffold
 import com.sailens.shell.design.theme.SailensDimens
 import org.koin.androidx.compose.koinViewModel
@@ -48,6 +50,21 @@ internal fun TtsDurationScreen(
             verticalArrangement = Arrangement.spacedBy(SailensDimens.spaceLg),
         ) {
             Text(stringResource(R.string.tts_duration_intro), style = MaterialTheme.typography.bodyMedium)
+            Column(Modifier.selectableGroup()) {
+                for (set in DurationSet.entries) {
+                    val label = when (set) {
+                        DurationSet.GUIDANCE -> R.string.tts_duration_guidance
+                        DurationSet.QUICK -> R.string.tts_duration_quick
+                        DurationSet.OBSTACLES -> R.string.tts_duration_obstacles
+                    }
+                    SelectableRow(
+                        label = stringResource(label),
+                        selected = set == state.set,
+                        enabled = !state.running,
+                        onClick = { viewModel.select(set) },
+                    )
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(SailensDimens.spaceMd)) {
                 OutlinedButton(onClick = { viewModel.measure(Locale.SIMPLIFIED_CHINESE) }, enabled = !state.running) {
                     Text(stringResource(R.string.tts_duration_measure_zh))

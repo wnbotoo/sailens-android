@@ -610,11 +610,12 @@ class SceneAnalysisViewModel(
             return
         }
 
-        val text = textResolver.resolve(event.toSceneEventText())
+        val wording = event.toSceneEventText()
+        val text = textResolver.resolve(wording)
         if (state.isScreenReaderActive) {
             screenReaderAnnouncer.announce(text)
         } else {
-            speechManager.speakSystemNotice(text)
+            speechManager.speakSystemNotice(text, minimumSpeechRate = wording.minimumSpeechRate)
         }
     }
 

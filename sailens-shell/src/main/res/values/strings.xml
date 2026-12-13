@@ -285,22 +285,6 @@
     <string name="btn_reset">Reset</string>
     <string name="settings_saved">Settings saved</string>
 
-    <!--
-      Event messages.
-
-      Copy rules for the walking context:
-      1. Shorter is safer. Every extra word is extra latency; at 1.2 m/s the user keeps moving
-         while the phrase plays.
-      2. No "please be careful". It changes nothing about what the user does and only adds
-         speaking time.
-      3. No hedging ("possible", "suspected"). A blind user cannot verify the uncertainty, and
-         the action is identical either way. Pick a threshold you trust and speak plainly.
-      4. Say only what and where. The urgency prefix and direction suffix are composed from
-         event_modifier_* — see SceneEventTextResolver.
-    -->
-
-    <!-- Modifier templates. %1$s is the base message. -->
-    <string name="event_modifier_near">Careful, %1$s</string>
     <string name="event_modifier_bias_left">%1$s, keep left</string>
     <string name="event_modifier_bias_right">%1$s, keep right</string>
 
@@ -331,6 +315,21 @@
     <string name="event_obstacle_center_right_vehicle">Vehicle ahead and on the right</string>
     <string name="event_obstacle_left_right_vehicle">Vehicles on both sides</string>
     <string name="event_obstacle_multiple_vehicle">Vehicles in multiple directions</string>
+
+    <!-- Shorter location phrases and plural nouns for warnings spanning several zones. -->
+    <string name="event_warning_left_person">Person on left</string>
+    <string name="event_warning_left_vehicle">Vehicle on left</string>
+    <string name="event_warning_left">Obstacle on left</string>
+    <string name="event_warning_right_person">Person on right</string>
+    <string name="event_warning_right_vehicle">Vehicle on right</string>
+    <string name="event_warning_right">Obstacle on right</string>
+    <string name="event_warning_left_center_person">People on the left and ahead</string>
+    <string name="event_warning_left_center_vehicle">Vehicles on the left and ahead</string>
+    <string name="event_warning_center_right_person">People ahead and on the right</string>
+    <string name="event_warning_center_right_vehicle">Vehicles ahead and on the right</string>
+    <string name="event_warning_left_right_person">People both sides</string>
+    <string name="event_warning_left_right_vehicle">Vehicles both sides</string>
+    <string name="event_warning_left_right">Obstacles both sides</string>
     <string name="event_blocked">Path blocked</string>
     <string name="event_path_complex">Complex path ahead</string>
     <string name="event_narrowing">Path narrowing</string>
@@ -443,9 +442,12 @@
 
     <!-- Ground-contact distance (debug diagnostics) -->
     <string name="btn_open_tts_duration">Speech durations</string>
-    <string name="settings_diagnostics_tts_duration_supporting">Times every Guidance sentence at your speech rate, for the speaker model</string>
+    <string name="settings_diagnostics_tts_duration_supporting">Time Guidance speech and compare obstacle prompts</string>
     <string name="title_tts_duration_page">Speech durations</string>
-    <string name="tts_duration_intro">Speaks every Guidance sentence three times through a separate voice at your speech rate and records how long each takes. Stop Guidance first and keep the phone quiet. The table is saved on the device.</string>
+    <string name="tts_duration_intro">Stop Guidance and find a quiet place. A separate speech engine plays each phrase three times at your speech rate and saves the timings on this device. Current urgent and nearby obstacle prompts use at least 1.65× speed. Obstacle comparisons mix current and previous phrases.</string>
+    <string name="tts_duration_guidance">All current Guidance phrases</string>
+    <string name="tts_duration_quick">Quick obstacle comparison</string>
+    <string name="tts_duration_obstacles">Full obstacle comparison</string>
     <string name="tts_duration_measure_zh">Measure Chinese</string>
     <string name="tts_duration_measure_en">Measure English</string>
     <string name="tts_duration_cancel">Stop measuring</string>

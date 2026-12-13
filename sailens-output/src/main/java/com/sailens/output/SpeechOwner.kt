@@ -48,6 +48,7 @@ internal class UtteranceLedger {
         val logicalId: String = id,
         /** The attempt this one was handed back in place of; null for a first submission. */
         val requeuedFrom: String? = null,
+        val minimumSpeechRate: Float? = null,
     ) {
         fun isAliveAt(nowMs: Long): Boolean = expiresAtMs == null || nowMs <= expiresAtMs
     }
@@ -156,3 +157,6 @@ internal class UtteranceLedger {
         return lastAccepted
     }
 }
+
+internal fun UtteranceLedger.Entry.rateFor(userRate: Float): Float =
+    minimumSpeechRate?.takeIf { it.isFinite() }?.coerceIn(userRate, SpeechManager.MAX_SPEECH_RATE) ?: userRate
