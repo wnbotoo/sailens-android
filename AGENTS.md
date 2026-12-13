@@ -1,7 +1,8 @@
 # AGENTS.md
 
-Sailens is Android navigation assistance for blind and low-vision users: a camera-fed perception
-pipeline that turns the scene ahead into speech and haptics. This file is the repo's agent guide;
+Sailens is experimental Android software that attempts to provide limited audio and haptic
+environmental cues from selected camera-frame features. It does not determine route safety,
+provide reliable navigation, or detect all hazards. This file is the repo's agent guide;
 `README.md` is the human entry point.
 
 ## License and provenance guardrails
@@ -14,6 +15,9 @@ pipeline that turns the scene ahead into speech and haptics. This file is the re
   Weights carry their own licenses and dataset terms independent of this code license.
 
 ## Repository and product boundary
+
+- Keep user-facing capability claims conservative. Describe Guidance as experimental, limited scene-analysis feedback; never claim that it identifies all hazards, maps safe/walkable routes, or provides reliable navigation. No prompt is not evidence of safety.
+- Safety-notice changes must be reflected in both English and Simplified Chinese resources. Increment `SAFETY_NOTICE_VERSION` whenever the notice materially changes what a user should rely on.
 - This repository is **Sailens Android**, the Apache-2.0 model-neutral platform plus a reference
   host. It is not the app-store product.
 - The first-party shipping app is the separate thin `sailens-app` distribution, which consumes

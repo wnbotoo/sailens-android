@@ -2,7 +2,7 @@
 
 # Guidance operating envelope
 
-> Version scope: this document describes the current platform branch. The published Sailens v1.0.1 uses the [platform revision shipped with that release](https://github.com/wnbotoo/sailens-android/blob/5b5c1ff75a6ecc46017c43add4b59f9cbf019a90/docs/guidance-operating-envelope.md); later frame-freshness changes are identified below. Guidance is experimental assistive feedback, not a replacement for a white cane, guide dog, orientation and mobility training, or the user's own safety judgment. Field recordings do not establish safety for blind or low-vision users.
+> Version scope: this document describes the current platform branch. The published Sailens v1.0.1 uses the [platform revision shipped with that release](https://github.com/wnbotoo/sailens-android/blob/5b5c1ff75a6ecc46017c43add4b59f9cbf019a90/docs/guidance-operating-envelope.md); later frame-freshness changes are identified below. Guidance is experimental, limited scene-analysis feedback. It is not a navigation system or safety device and must not be used to decide whether it is safe to walk or cross a road. It may miss hazards, misidentify objects, or provide delayed, incomplete, incorrect, or no prompts. It does not replace a white cane, guide dog, orientation and mobility training, or any other established mobility aid. Field recordings do not establish safety, reliability, or suitability for independent mobility.
 
 What Guidance cannot see or cannot judge today, and why; the conditions it has been tried under; and what you hear and
 feel when Guidance itself stops working. All of it so that having no prompt is read for what it is.
@@ -27,16 +27,15 @@ every field recording used the Standard mode.
 
 Each condition has one of three statuses:
 
-- **Supported**: Guidance is made for it, and it has been tried in field recordings.
-- **Not supported**: Guidance does not do it. Do not rely on it there.
-- **Not verified**: how Guidance behaves there has not been measured. It may work or it may not.
+- **Tried in limited field recordings**: The condition appeared in some field recordings. This does not establish reliability, suitability, or safety.
+- **Not supported**: Guidance does not implement this function. Do not rely on it there.
+- **Not verified**: The condition has not been evaluated; behavior is unknown.
 
-What Guidance *does* in each case is how the code behaves. The status says only whether that has been tried in the
-field.
+These labels describe implementation and limited test coverage only. They are not claims of safety, accuracy, or suitability for independent mobility.
 
 ### Carrying the phone
 
-- **Supported: held upright in the hand at chest height, the back camera facing the way ahead.** This is how every
+- **Tried in limited field recordings: held upright in the hand at chest height, the back camera facing the way ahead.** This is how every
   field recording was made. In most of them the phone was tilted about 14–19° down, taking each recording's median.
 - **Not verified: any other way of carrying it**: on a lanyard, at the waist, in a pocket or a bag, sideways
   (landscape), tilted far up or down.
@@ -55,13 +54,13 @@ field.
 
 ### Moving
 
-- **Supported: walking.** Every field recording was made walking or standing still.
+- **Tried in limited field recordings: walking.** Every field recording was made walking or standing still.
 - **Not supported: running, and any way of moving other than walking.**
 - **No prompt here means:** at a higher speed, an obstacle can be reached before a prompt about it is given.
 
 ### Light and weather
 
-- **Supported: outdoors on pavements, shopping streets and at road crossings; indoors in shopping-mall corridors and
+- **Tried in limited field recordings: outdoors on pavements, shopping streets and at road crossings; indoors in shopping-mall corridors and
   entrances.** These are where the field recordings were made.
 - **Low light.** Below a fixed brightness Guidance says "Too dark to see" and gives no new prompts about the scene
   until the light is back and the pictures have been judged again (see [When Guidance itself is not working](#when-guidance-itself-is-not-working)).
@@ -82,7 +81,7 @@ field.
   red or green, and does not warn about traffic on the road (road warnings are off). It may say "Traffic light ahead"
   when it sees one, as a low-priority prompt. A vehicle in the walking path is still announced as an obstacle.
   Waiting at a crossing was part of the field recordings.
-- **Supported: moderately busy pavements and shopping streets**, with people coming towards you or crossing your path.
+- **Tried in limited field recordings: moderately busy pavements and shopping streets**, with people coming towards you or crossing your path.
 - **Not verified: dense crowds.** Each detection returns at most 10 obstacles of every kind together: vehicles and
   other obstacles take places too.
 - **No prompt here means:** at a crossing, nothing has been judged about the traffic. In a crowd, not everyone in view
@@ -107,7 +106,7 @@ field.
 ### Phones and accelerators
 
 - The reference host requires Android 12 (API 31) or later. The official Sailens v1.0.1 distribution requires Android 13 (API 33) or later and a 64-bit ARM processor. Meeting the OS requirement does not establish device validation.
-- **Supported: Snapdragon SM8850** (OnePlus CPH2747), with the models on the LiteRT GPU. The field
+- **Tried in limited field recordings: Snapdragon SM8850** (OnePlus CPH2747), with the models on the LiteRT GPU. The field
   recordings used Android 16 and LiteRT 2.1.5, at about 20 analysed frames a second. LiteRT 2.3.2 was
   verified on Android 17 with a fixed indoor scene and replay of recorded camera frames.
 - **Snapdragon SM8450** (Samsung SM-S9010): the field capture's timing was measured on it. On it, as on SM8850, model
