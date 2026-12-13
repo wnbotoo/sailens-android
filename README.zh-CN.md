@@ -126,6 +126,8 @@ zero-pipeline 屏，并指向这里。官方发行版声明导航为必需，因
 
 欢迎 issue 和 pull request。贡献按 Apache-2.0 授权接受。
 
+Git 分支命名、提交信息、PR 与合并流程请参阅 [`CONTRIBUTING.md`](CONTRIBUTING.md)（英文）。
+
 由于本仓库不带权重，端到端跑起来需要你先自备 `sem.tflite` 和 `det.tflite`。
 单元测试（`./gradlew build`）**不需要任何模型**即可运行。
 
