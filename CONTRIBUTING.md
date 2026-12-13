@@ -28,7 +28,7 @@ Use lowercase kebab-case and a prefix that describes the kind of change:
 | `chore/` | Routine maintenance | `chore/update-tooling` |
 | `revert/` | Reverting a previous change | `revert/guidance-regression` |
 
-AI-assisted work may use the special `codex/` namespace:
+Codex-assisted work may use the special `codex/` namespace:
 
 ```text
 codex/<short-description>
