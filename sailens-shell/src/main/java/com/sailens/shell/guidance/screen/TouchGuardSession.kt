@@ -18,14 +18,16 @@ internal class TouchGuardSession(private val clock: () -> Long) {
     private val controls = MutableStateFlow(LiveControls())
     val state = controls.asStateFlow()
     val current get() = state.value
-    private var authorized = false
+    private enum class Camera { Unknown, Granted, Revoked }
+    private var camera = Camera.Unknown
     private var fingersDown = false
     private var drain = false
     private var restartAfter = Long.MIN_VALUE
     private var quietMs = 0L
 
     fun started() {
-        authorized = false
+        // A restart after revocation has just passed a real permission check.
+        camera = if (camera == Camera.Revoked) Camera.Granted else Camera.Unknown
         quietMs = 0
         controls.value = LiveControls(run = Any())
     }
@@ -33,7 +35,7 @@ internal class TouchGuardSession(private val clock: () -> Long) {
     fun currentLive(expected: LiveControls): Boolean = current === expected && !expected.guarded
 
     fun enter(expected: LiveControls): Boolean {
-        if (!currentLive(expected) || expected.run == null || !authorized) return false
+        if (!currentLive(expected) || expected.run == null || camera != Camera.Granted) return false
         replace(LiveControls(expected.run, guarded = true))
         return true
     }
@@ -50,7 +52,7 @@ internal class TouchGuardSession(private val clock: () -> Long) {
 
     fun leaveRun() = replace(LiveControls())
 
-    fun leave() = replace(LiveControls(current.run))
+    fun leave() = replace(LiveControls(current.run, result = GuardResult.Revoked.takeIf { camera == Camera.Revoked }))
 
     fun failed() {
         replace(LiveControls(result = GuardResult.Failed.takeIf { current.guarded }))
@@ -59,8 +61,9 @@ internal class TouchGuardSession(private val clock: () -> Long) {
     /** A missing frame or a permission UI snapshot cannot end a run. Only a verified transition can. */
     fun permission(run: Any, granted: Boolean): Boolean {
         if (current.run !== run) return false
-        if (granted) authorized = true
-        if (!granted && authorized) {
+        if (granted) camera = Camera.Granted
+        if (!granted && camera == Camera.Granted) {
+            camera = Camera.Revoked
             replace(LiveControls(result = GuardResult.Revoked))
             return true
         }
@@ -80,7 +83,8 @@ internal class TouchGuardSession(private val clock: () -> Long) {
         controls.value = next
     }
 
-    fun canStart(): Boolean = !drain && clock() >= restartAfter
+    fun canStart(cameraGranted: () -> Boolean = { false }): Boolean =
+        !drain && clock() >= restartAfter && (camera != Camera.Revoked || cameraGranted())
 
     /** Keep the original pointer stream off new controls, including a second down before the last up. */
     fun pointers(down: Boolean): Boolean {

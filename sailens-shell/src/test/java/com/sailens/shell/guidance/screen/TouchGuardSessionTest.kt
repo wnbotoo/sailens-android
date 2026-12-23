@@ -59,6 +59,23 @@ class TouchGuardSessionTest {
     }
 
     @Test
+    fun permissionRecoveryBelongsToTheSessionEvenForAnUnguardedRun() {
+        session.started()
+        val run = checkNotNull(controls.run)
+        session.permission(run, true)
+        assertTrue(session.permission(run, false))
+        val old = controls
+        session.leave()
+        assertFalse(session.currentLive(old))
+        assertEquals(GuardResult.Revoked, controls.result)
+        assertFalse(session.canStart { false })
+        assertTrue(session.canStart { true })
+        assertNull(controls.run)
+        session.started()
+        assertTrue(session.permission(checkNotNull(controls.run), false))
+    }
+
+    @Test
     fun backgroundKeepsProtectionFailureAndRealDepartureClearIt() {
         session.started()
         val old = enter()
@@ -145,6 +162,44 @@ class TouchGuardSessionTest {
         hold.down(2, point, null, bounds, 100)
         hold.up(2, 110)
         assertNull(hold.tick(900))
+    }
+
+    @Test
+    fun tinyMovesKeepTheWinnerAndAnotherStopFingerKeepsItsOwnDeadline() {
+        val hold = press(Stop)
+        val first = hold.winner
+        repeat(100) { hold.move(1, point + Offset((it % 4).toFloat(), 0f)) }
+        assertSame(first, hold.winner)
+        hold.down(2, point, Stop, bounds, 350)
+        assertSame(first, hold.winner)
+        hold.move(1, Offset.Zero)
+        assertNotSame(first, hold.winner)
+        assertNull(hold.tick(800))
+        assertEquals(Stop, hold.tick(1150))
+    }
+
+    @Test
+    fun retiringOwnersCannotStrandPracticeOrOverrideANewerPhase() {
+        for (cancel in listOf(false, true)) {
+            val gate = PracticeGate()
+            val old = PracticeOwner(gate)
+            val current = PracticeOwner(gate)
+            val release = Job()
+            old.cleaning(release, next = null)
+            assertFalse(gate.available.value)
+            if (cancel) release.cancel() else release.completeExceptionally(IllegalStateException())
+            assertTrue(gate.maySpeak)
+            val reset = Job()
+            current.cleaning(reset)
+            reset.completeExceptionally(IllegalStateException())
+            assertTrue(gate.available.value)
+            assertFalse(gate.maySpeak)
+            val stale = Job()
+            current.cleaning(stale)
+            current.publish(Phase.Running)
+            stale.cancel()
+            assertFalse(gate.available.value)
+        }
     }
 
     @Test

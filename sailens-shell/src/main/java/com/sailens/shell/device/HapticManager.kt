@@ -40,27 +40,41 @@ class HapticManager(context: Context) {
 
     internal fun hasVibrator(): Boolean = player.hasVibrator()
 
+    private fun touchEnabled(view: View): Boolean = view.isHapticFeedbackEnabled &&
+        Settings.System.getInt(view.context.contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) != 0
+
     internal fun touchAvailable(view: View, paired: Boolean): Boolean = runCatching {
-        view.isHapticFeedbackEnabled && player.hasVibrator() &&
-            Settings.System.getInt(view.context.contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) != 0 &&
-            (!paired || player.areAllPrimitivesSupported(PRIMITIVE_QUICK_RISE, PRIMITIVE_QUICK_FALL))
+        touchEnabled(view) && if (paired) player.areAllPrimitivesSupported(PRIMITIVE_QUICK_RISE, PRIMITIVE_QUICK_FALL)
+        else player.hasVibrator()
     }.getOrDefault(false)
 
     internal fun busy(): Boolean = arbiter.busy()
 
-    internal fun touch(view: View, effect: TouchEffect, owner: Any? = null, eligible: () -> Boolean): Boolean =
-        arbiter.touch(owner) {
+    internal fun touch(view: View, effect: TouchEffect, owner: Any? = null, eligible: () -> Boolean): Boolean {
+        if (arbiter.busy() || !eligible() || !view.isAttachedToWindow || !view.hasWindowFocus() || !view.isShown) return false
+        // Query settings and device capabilities outside the motor lock. Do not retain the view
+        // or queue the prepared request if another output took the motor in the meantime.
+        val submit = runCatching {
+            if (!touchEnabled(view)) return false
+            when (effect) {
+                TouchEffect.Rise -> player.prepareTouchPrimitive(PRIMITIVE_QUICK_RISE, PRIMITIVE_QUICK_FALL) ?: return false
+                TouchEffect.Fall -> player.prepareTouchPrimitive(PRIMITIVE_QUICK_FALL, PRIMITIVE_QUICK_RISE) ?: return false
+                TouchEffect.Confirm -> if (player.hasVibrator()) null else return false
+            }
+        }.getOrElse { return false }
+        return arbiter.touch(owner) {
             if (!eligible() || !view.isAttachedToWindow || !view.hasWindowFocus() ||
-                !view.isShown || !touchAvailable(view, effect != TouchEffect.Confirm)
+                !view.isShown || !view.isHapticFeedbackEnabled
             ) return@touch false
             runCatching {
-                when (effect) {
-                    TouchEffect.Rise -> player.playTouchPrimitive(PRIMITIVE_QUICK_RISE)
-                    TouchEffect.Fall -> player.playTouchPrimitive(PRIMITIVE_QUICK_FALL)
-                    TouchEffect.Confirm -> view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                if (submit == null) view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                else {
+                    submit()
+                    true
                 }
             }.getOrDefault(false)
         }
+    }
 
     internal fun endPractice(owner: Any) = arbiter.endPractice(owner, player::cancel)
 

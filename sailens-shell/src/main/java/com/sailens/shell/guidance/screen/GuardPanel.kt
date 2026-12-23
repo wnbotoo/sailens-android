@@ -51,6 +51,7 @@ internal fun GuardButton(
     enabled: Boolean,
     activate: () -> Unit,
     modifier: Modifier = Modifier,
+    practiceStatus: String? = null,
 ) {
     val stop = action == GuardAction.Stop
     val enter = action == GuardAction.Enter
@@ -73,6 +74,7 @@ internal fun GuardButton(
             .border(if (focused) 5.dp else 2.dp, if (focused) Color.Cyan else Color.White, shape)
             .semantics(mergeDescendants = true) {
                 role = Role.Button
+                if (practiceStatus != null) stateDescription = practiceStatus
                 traversalIndex = if (stop) 1f else 2f
                 if (enabled) onClick { activate(); true } else disabled()
             }
@@ -106,11 +108,21 @@ internal fun GuardButton(
                     drawRect(ink, Offset(3*u, 12*u), Size(20*u, 13*u))
                 }
             }
-            BasicText(
-                label,
-                style = TextStyle(color = ink, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
-                autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 20.sp),
-            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                BasicText(
+                    label,
+                    if (practiceStatus == null) Modifier else Modifier.weight(1f, fill = false),
+                    style = TextStyle(color = ink, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
+                    autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 20.sp),
+                )
+                if (practiceStatus != null) {
+                    BasicText(
+                        practiceStatus, Modifier.weight(1f, fill = false).clearAndSetSemantics {},
+                        style = TextStyle(color = ink, textAlign = TextAlign.Center),
+                        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 16.sp),
+                    )
+                }
+            }
         }
         if (progress != null) {
             LinearProgressIndicator(
@@ -155,13 +167,14 @@ internal fun GuardPanel(
     val targets = remember(controls) { GuardTargets() }
     val reader = state.isScreenReaderActive
     val onAction by rememberUpdatedState(activate)
+    val pane = stringResource(R.string.guard_name)
     BoxWithConstraints(
         Modifier.fillMaxSize().background(Color.Black)
             .onGloballyPositioned { targets.origin = it.positionInRoot() }
             .guardPresses(targets, interactive, reader, LocalViewConfiguration.current.longPressTimeoutMillis, clock) {
                 onAction(it)
             }
-            .semantics { isTraversalGroup = true }
+            .semantics { isTraversalGroup = true; paneTitle = pane }
             .safeDrawingPadding(),
     ) {
         val bottom = (maxHeight / 4).coerceIn(80.dp, 136.dp).coerceAtMost(maxHeight)
@@ -237,26 +250,36 @@ internal fun GuardStandby(
     startFocus: FocusRequester,
     settings: () -> Unit,
     describe: (() -> Unit)?,
-    cameraGranted: Boolean = true,
+    cameraGranted: Boolean,
+    openPermissions: () -> Unit,
 ) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).safeDrawingPadding()) {
+    val needsPermission = result == GuardResult.Revoked && !cameraGranted
+    val title = stringResource(when {
+        needsPermission -> R.string.permission_camera_title
+        result == GuardResult.Failed -> R.string.notice_guidance_failed
+        else -> R.string.guard_stopped
+    })
+    val detail = stringResource(when {
+        needsPermission -> R.string.guard_revoked
+        result == GuardResult.Failed -> R.string.guard_failed
+        else -> R.string.guard_restart
+    })
+    BoxWithConstraints(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
+            .semantics { paneTitle = title; isTraversalGroup = true }.safeDrawingPadding(),
+    ) {
         val bottom = (maxHeight / 4).coerceIn(80.dp, 136.dp)
         val space = ((maxHeight - bottom - (maxHeight / 4).coerceIn(64.dp, 120.dp) - 80.dp) / 8).coerceIn(0.dp, 24.dp)
         val above = (maxHeight - bottom - space).coerceAtLeast(0.dp)
         val height = (maxHeight / 4).coerceIn(48.dp, 84.dp).coerceAtMost(above)
         val startTop = ((maxHeight - height) / 2).coerceAtMost(above - height)
-        val label = when (result) {
-            GuardResult.Failed -> R.string.guard_failed
-            GuardResult.Revoked -> R.string.guard_revoked
-            GuardResult.Stopped -> R.string.guard_stopped
-        }
         Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(
                 Modifier.height(startTop).verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    stringResource(if (result == GuardResult.Failed) R.string.notice_guidance_failed else label),
+                    title,
                     Modifier.focusRequester(focus).focusProperties { canFocus = true }.focusable().semantics { heading() },
                     style = MaterialTheme.typography.titleLarge,
                 )
@@ -265,15 +288,17 @@ internal fun GuardStandby(
                     if (describe != null) TextButton(onClick = describe) { Text(stringResource(R.string.btn_open_describe)) }
                 }
             }
-            PrimaryActionButton(
-                stringResource(R.string.btn_start_guidance), onStart,
-                Modifier.fillMaxWidth().height(height).focusRequester(startFocus),
-                enabled = result != GuardResult.Revoked || cameraGranted,
-                loading = loading,
-            )
+            key(needsPermission) {
+                PrimaryActionButton(
+                    stringResource(if (needsPermission) R.string.guard_camera_settings else R.string.btn_start_guidance),
+                    if (needsPermission) openPermissions else onStart,
+                    Modifier.fillMaxWidth().height(height).focusRequester(startFocus),
+                    loading = loading,
+                )
+            }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 Text(
-                    stringResource(if (result == GuardResult.Stopped) R.string.guard_restart else label),
+                    detail,
                     Modifier.verticalScroll(rememberScrollState()), textAlign = TextAlign.Center,
                 )
             }

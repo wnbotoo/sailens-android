@@ -54,6 +54,7 @@ class GuardFeedback internal constructor(
     private val trials = GuardTrials.configured(
         BuildConfig.DEBUG, BuildConfig.GUARD_STOP_CONFIRMATION, BuildConfig.GUARD_PAIRED_HAPTICS,
     )
+    internal val practiceOnly: Boolean get() = !trials.stop && !trials.pair
     private val voice = GuardVoice(
         ready = { canSpeak() },
         queued = speech::hasQueued,
@@ -72,8 +73,10 @@ class GuardFeedback internal constructor(
     internal fun silence() = voice.endAll()
     internal fun endStop() = voice.endStop()
 
-    internal fun automatic(view: View, effect: TouchEffect, eligible: () -> Boolean) {
-        if (!trials.allows(effect)) return
+    internal fun automatic(
+        view: View, effect: TouchEffect, permitted: () -> Boolean = { true }, eligible: () -> Boolean,
+    ) {
+        if (!trials.allows(effect) || !permitted()) return
         motor.touch(view, effect) { eligible() && trials.allows(effect, settings.settings.value.hapticsEnabled) }
     }
 

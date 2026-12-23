@@ -29,6 +29,11 @@ internal class GuidanceRunSequencer(
     /** Completes once every run and reset handed to this sequencer so far has finished. */
     private var barrier: Job? = null
 
+    /** The stop job can end early on cancellation. This completion still includes the last frame. */
+    fun whenDrained(done: () -> Unit) {
+        checkNotNull(barrier).invokeOnCompletion { done() }
+    }
+
     /** Starts [block] as the new run, after every earlier run and reset has finished. */
     fun start(block: suspend CoroutineScope.() -> Unit): Job {
         run?.cancel()

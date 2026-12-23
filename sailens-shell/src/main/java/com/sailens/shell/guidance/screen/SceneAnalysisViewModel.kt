@@ -82,6 +82,7 @@ private const val TAG = "SceneAnalysisViewModel"
  */
 class SceneAnalysisViewModel(
     internal val guardFeedback: GuardFeedback,
+    private val cameraGranted: () -> Boolean,
     private val frameSource: FrameSource,
     private val startSceneAnalysisUseCase: StartSceneAnalysisUseCase,
     private val stopSceneAnalysisUseCase: StopSceneAnalysisUseCase,
@@ -364,7 +365,7 @@ class SceneAnalysisViewModel(
 
     internal fun requestStart(expected: LiveControls) {
         if (guard.currentLive(expected) && expected.run == null && !_uiState.value.isRunning &&
-            !_uiState.value.isLoading && guard.canStart()
+            !_uiState.value.isLoading
         ) toggleAnalysis()
     }
 
@@ -396,7 +397,7 @@ class SceneAnalysisViewModel(
 
     fun toggleAnalysis() {
         if (!_uiState.value.isRunning) {
-            if (!guard.canStart()) return
+            if (!guard.canStart(cameraGranted)) return
             pendingConfirmation = null
             guardFeedback.endStop()
         }
@@ -433,6 +434,10 @@ class SceneAnalysisViewModel(
      */
     fun confirmSafetyNotice() {
         if (safetyNotice.isShown.value && !_uiState.value.isRunning) {
+            if (!guard.canStart(cameraGranted)) {
+                safetyNotice.dismiss()
+                return
+            }
             handleGuidanceToggle(confirmingSafetyNotice = true)
         }
     }
@@ -684,7 +689,7 @@ class SceneAnalysisViewModel(
         }
         _uiState.stopped { alerts.onStopped() }
         alerts.endOfSession()
-        practice.cleaning(reset)
+        practice.cleaning(reset, runs = runs)
     }
 
     override fun onCleared() {
@@ -698,7 +703,7 @@ class SceneAnalysisViewModel(
         hapticManager.cancel()
         guard.leaveRun()
         releaseSceneAnalysisResources()
-        practice.cleaning(checkNotNull(releaseJob), next = null)
+        practice.cleaning(checkNotNull(releaseJob), next = null, runs = runs)
         // The engine is shared with the Describe screen. Give back this screen's claim; the owner
         // stops and releases it once nobody holds one, and not while another screen still speaks.
         engineLease.close()

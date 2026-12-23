@@ -9,6 +9,8 @@ import com.sailens.guidance.model.common.EventCategory
 import com.sailens.guidance.model.common.EventPriority
 import com.sailens.guidance.model.scene.SceneEvent
 import com.sailens.shell.guidance.overlay.SceneOverlayMode
+import com.sailens.shell.settings.PracticeActions
+import com.sailens.shell.device.TouchEffect
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -47,14 +49,14 @@ class TouchGuardUiTest {
     private val unlock = "Hold to turn off touch guard"
 
     @Composable
-    private fun Panel() {
+    private fun Panel(clock: () -> Long = { rule.mainClock.currentTime }) {
         val configuration = LocalViewConfiguration.current
         val timeout = remember { object : ViewConfiguration by configuration {
             override val longPressTimeoutMillis = 800L
         } }
         CompositionLocalProvider(LocalViewConfiguration provides timeout) {
             val focus = remember { FocusRequester() }
-            GuardPanel(controls, state, interactive, { calls += it }, focus, clock = { rule.mainClock.currentTime })
+            GuardPanel(controls, state, interactive, { calls += it }, focus, clock = clock)
             LaunchedEffect(Unit) { focus.requestFocus() }
         }
     }
@@ -110,6 +112,7 @@ class TouchGuardUiTest {
             promptHold = PromptHoldView(HoldCause.PERCEPTION_STALLED, true),
         )
         rule.setContent { Panel() }
+        rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Touch guard")).assertExists()
         val title = rule.onNodeWithText("Touch guard is on")
         title.assertHasNoClickAction().assertIsFocused()
         listOf(title, rule.onNodeWithText(stop), rule.onNodeWithText(unlock)).forEachIndexed { i, node ->
@@ -151,6 +154,31 @@ class TouchGuardUiTest {
         target.performTouchInput { up() }
         rule.mainClock.advanceTimeBy(1000)
         assertEquals(1, calls.size)
+    }
+
+    @Test
+    fun continuedMovementDoesNotRestartTheTimerAndANewWinnerMustFinishItsOwnHold() {
+        var now = 0L
+        rule.setContent { Panel { now } }
+        val target = rule.onNodeWithText(stop)
+        rule.mainClock.autoAdvance = false
+        target.performTouchInput { down(0, center) }
+        repeat(20) { i ->
+            now += 16
+            rule.mainClock.advanceTimeBy(16)
+            target.performTouchInput { moveTo(0, center + Offset((i % 3).toFloat(), 0f)) }
+        }
+        target.performTouchInput { down(1, center + Offset(8f, 0f)) }
+        now = 480
+        rule.mainClock.advanceTimeBy(160)
+        target.performTouchInput { up(0) }
+        now = 1119
+        rule.mainClock.advanceTimeBy(32)
+        rule.runOnIdle { assertTrue(calls.isEmpty()) }
+        now = 1120
+        rule.mainClock.advanceTimeBy(32)
+        rule.runOnIdle { assertEquals(listOf(GuardAction.Stop), calls) }
+        target.performTouchInput { up(1) }
     }
 
     @Test
@@ -219,7 +247,7 @@ class TouchGuardUiTest {
                 Box(Modifier.size(if (landscape) 560.dp else 300.dp, if (landscape) 240.dp else 520.dp)) {
                     if (result == null) Panel()
                     else GuardStandby(checkNotNull(result), false, { starts++ }, remember { FocusRequester() },
-                        remember { FocusRequester() }, {}, null)
+                        remember { FocusRequester() }, {}, null, cameraGranted = true, openPermissions = {})
                 }
             }
         }
@@ -241,6 +269,84 @@ class TouchGuardUiTest {
         }
         rule.onNodeWithText("Start guidance").performTouchInput { click() }
         rule.runOnIdle { assertEquals(1, starts) }
+    }
+
+    @Test
+    fun revocationShowsOneExplanationAndSettingsUntilAManualRestartIsPossible() {
+        var granted by mutableStateOf(false)
+        var settings = 0
+        var starts = 0
+        rule.setContent {
+            GuardStandby(
+                GuardResult.Revoked, false, { starts++ }, remember { FocusRequester() },
+                remember { FocusRequester() }, {}, null, granted, { settings++ },
+            )
+        }
+        rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Camera access needed")).assertExists()
+        rule.onAllNodesWithText("Guidance stopped. Allow camera access, then start guidance again.").assertCountEquals(1)
+        rule.onNodeWithText("Start guidance").assertDoesNotExist()
+        rule.onNodeWithText("Open app settings").performSemanticsAction(SemanticsActions.OnClick)
+        rule.runOnIdle {
+            assertEquals(1, settings)
+            granted = true
+        }
+        rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Guidance stopped")).assertExists()
+        rule.onNodeWithText("Open app settings").assertDoesNotExist()
+        rule.runOnIdle { assertEquals(0, starts) }
+        rule.onNodeWithText("Start guidance").performTouchInput { click() }
+        rule.runOnIdle { assertEquals(1, starts) }
+    }
+
+    @Test
+    fun practiceRecognizesGesturesWithoutAMotorAndReportsOnlyAcceptedActions() {
+        var idle by mutableStateOf(true)
+        var eligible = true
+        var reader by mutableStateOf(false)
+        rule.setContent {
+            PracticeActions(
+                idle, reader, paired = false, confirm = false, eligible = { eligible },
+                clock = { rule.mainClock.currentTime },
+            ) {
+                error("Unsupported effect reached the motor")
+            }
+        }
+        val recognized = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Practice actions recognized: 1")
+        val enter = rule.onNodeWithText("Turn on touch guard")
+        enter.performTouchInput { click() }
+        enter.assert(recognized)
+        rule.onNodeWithText(unlock).performTouchInput { click() }.assert(!recognized)
+        rule.mainClock.autoAdvance = false
+        for (label in listOf(unlock, stop)) {
+            val button = rule.onNodeWithText(label)
+            button.performTouchInput { down(center) }
+            rule.mainClock.advanceTimeBy(1200)
+            button.assert(recognized)
+            button.performTouchInput { up() }
+        }
+        rule.mainClock.autoAdvance = true
+        rule.runOnIdle { reader = true }
+        enter.performSemanticsAction(SemanticsActions.OnClick)
+        enter.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Practice actions recognized: 2"))
+        rule.runOnIdle { eligible = false }
+        rule.onNodeWithText("Stop guidance").performSemanticsAction(SemanticsActions.OnClick).assert(recognized)
+        rule.runOnIdle { idle = false }
+        enter.assertIsNotEnabled().assert(!recognized)
+    }
+
+    @Test
+    fun practiceRequiresPairedSupportOnlyForRiseAndFall() {
+        val effects = mutableListOf<TouchEffect>()
+        rule.setContent {
+            PracticeActions(true, true, paired = false, confirm = true, eligible = { true }) {
+                effects += it
+                false
+            }
+        }
+        for (label in listOf("Turn on touch guard", "Turn off touch guard", "Stop guidance")) {
+            rule.onNodeWithText(label).performSemanticsAction(SemanticsActions.OnClick)
+        }
+        rule.onNodeWithText("Haptic confirmation is currently unavailable on this device.").assertExists()
+        rule.runOnIdle { assertEquals(listOf(TouchEffect.Confirm), effects) }
     }
 
     @Test

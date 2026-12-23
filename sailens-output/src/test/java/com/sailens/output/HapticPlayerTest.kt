@@ -88,9 +88,10 @@ class HapticPlayerTest {
     fun touchRequiresTheRequestedPrimitiveOnTheMotor() {
         motor.setSupportedPrimitives(listOf(PRIMITIVE_QUICK_RISE))
         assertFalse(player.areAllPrimitivesSupported(PRIMITIVE_QUICK_RISE, PRIMITIVE_QUICK_FALL))
-        assertFalse(player.playTouchPrimitive(PRIMITIVE_QUICK_FALL))
+        assertNull(player.prepareTouchPrimitive(PRIMITIVE_QUICK_FALL))
+        assertNull(player.prepareTouchPrimitive(PRIMITIVE_QUICK_RISE, PRIMITIVE_QUICK_FALL))
         motor.setHasVibrator(false)
-        assertFalse(player.playTouchPrimitive(PRIMITIVE_QUICK_RISE))
+        assertNull(player.prepareTouchPrimitive(PRIMITIVE_QUICK_RISE))
         assertNull(motor.vibrationAttributesFromLastVibration)
     }
 
@@ -99,7 +100,9 @@ class HapticPlayerTest {
     fun supportedTouchUsesThePlatformSubmissionForThisSdk() {
         motor.setSupportedPrimitives(listOf(PRIMITIVE_QUICK_RISE, PRIMITIVE_QUICK_FALL))
         assertTrue(player.areAllPrimitivesSupported(PRIMITIVE_QUICK_RISE, PRIMITIVE_QUICK_FALL))
-        assertTrue(player.playTouchPrimitive(PRIMITIVE_QUICK_RISE))
+        val submit = checkNotNull(player.prepareTouchPrimitive(PRIMITIVE_QUICK_RISE))
+        assertNull(motor.vibrationAttributesFromLastVibration)
+        submit()
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             assertEquals(VibrationAttributes.USAGE_TOUCH, lastRequest().usage)
         }

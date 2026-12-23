@@ -166,6 +166,7 @@ class MirrorOrderTest {
         resultSeams: MirrorSeams = seams,
         elapsedRealtimeNanos: () -> Long = { now * 1_000_000L },
         hasVibrator: () -> Boolean = { true },
+        cameraGranted: () -> Boolean = { true },
     ) {
         mirror = ViewModelMirror(
             frames = { emptyFlow() },
@@ -215,6 +216,7 @@ class MirrorOrderTest {
             seams = resultSeams,
             safetyNoticeStore = safetyNoticeStore,
             hasVibrator = hasVibrator,
+            cameraGranted = cameraGranted,
             elapsedRealtimeNanos = elapsedRealtimeNanos,
         )
     }
@@ -638,6 +640,45 @@ class MirrorOrderTest {
         mirror.permissionChecked(run, false)
         assertEquals(1, drained().count { it == "reset" })
         assertFalse(ui.isRunning)
+    }
+
+    @Test
+    fun `revocation survives leaving Live and permission is checked again before confirming a restart`() {
+        var granted = true
+        val store = NoticeStore().apply { confirmed = SAFETY_NOTICE_VERSION }
+        build(safetyNoticeStore = store, cameraGranted = { granted })
+        drained()
+        mirror.toggleAnalysis()
+        drained()
+        val run = checkNotNull(mirror.guard.current.run)
+        mirror.permissionChecked(run, true)
+        assertTrue(mirror.guard.enter(mirror.guard.current))
+        granted = false
+        mirror.permissionChecked(run, false)
+        assertEquals(1, drained().count { it == "reset" })
+        mirror.guard.leave()
+        mirror.toggleAnalysis()
+        assertTrue(drained().isEmpty())
+        assertFalse(ui.isRunning)
+
+        store.confirmed = null
+        granted = true
+        mirror.toggleAnalysis()
+        assertTrue(mirror.isSafetyNoticeShown.value)
+        granted = false
+        mirror.confirmSafetyNotice()
+        assertFalse(mirror.isSafetyNoticeShown.value)
+        assertNull(store.confirmed)
+        assertTrue(drained().isEmpty())
+        granted = true
+        assertFalse(ui.isRunning)
+        mirror.toggleAnalysis()
+        mirror.confirmSafetyNotice()
+        assertEquals(1, drained().count { it == "analysis" })
+        assertTrue(ui.isRunning)
+        granted = false
+        mirror.toggleAnalysis()
+        assertEquals(1, drained().count { it == "reset" })
     }
 
     @Test

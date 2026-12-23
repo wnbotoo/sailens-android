@@ -28,21 +28,21 @@ public class HapticPlayer(context: Context) {
         return device.hasVibrator() && primitiveIds.all { device.areAllPrimitivesSupported(it) }
     }
 
-    /** True means the platform call returned normally, not that the user felt it. */
-    public fun playTouchPrimitive(primitiveId: Int): Boolean {
-        val manager = vibratorManager ?: return false
+    /** Resolve the device and build the effect before atomic submission. Invoke immediately or discard. */
+    public fun prepareTouchPrimitive(primitiveId: Int, vararg alsoRequired: Int): (() -> Unit)? {
+        val manager = vibratorManager ?: return null
         val device = manager.defaultVibrator
-        if (!device.hasVibrator() || !device.areAllPrimitivesSupported(primitiveId)) return false
+        if (!device.hasVibrator() || !device.areAllPrimitivesSupported(primitiveId) ||
+            alsoRequired.any { !device.areAllPrimitivesSupported(it) }
+        ) return null
         val effect = VibrationEffect.startComposition().addPrimitive(primitiveId).compose()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            device.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH))
-        } else {
-            manager.vibrate(
-                CombinedVibration.createParallel(effect),
-                VibrationAttributes.Builder().setUsage(VibrationAttributes.USAGE_TOUCH).build(),
-            )
+            val attributes = VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH)
+            return { device.vibrate(effect, attributes) }
         }
-        return true
+        val combined = CombinedVibration.createParallel(effect)
+        val attributes = VibrationAttributes.Builder().setUsage(VibrationAttributes.USAGE_TOUCH).build()
+        return { manager.vibrate(combined, attributes) }
     }
 
     /** Whether the default vibrator can play rhythms, including motors without amplitude control. */

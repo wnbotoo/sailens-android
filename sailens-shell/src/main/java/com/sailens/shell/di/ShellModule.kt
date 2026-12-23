@@ -1,5 +1,7 @@
 package com.sailens.shell.di
 
+import android.content.pm.PackageManager
+import com.sailens.camera.Permission
 import com.sailens.shell.guidance.settings.PhoneGeometryStore
 import com.sailens.core.log.LogService
 import com.sailens.guidance.config.AnalysisConfig
@@ -122,8 +124,10 @@ val shellModule = module {
     }
 
     viewModel {
+        val app = androidContext()
         SceneAnalysisViewModel(
             guardFeedback = get(),
+            cameraGranted = { app.checkSelfPermission(Permission.CAMERA) == PackageManager.PERMISSION_GRANTED },
             frameSource = get(),
             startSceneAnalysisUseCase = get(),
             stopSceneAnalysisUseCase = get(),

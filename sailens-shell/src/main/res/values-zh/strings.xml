@@ -498,5 +498,10 @@
     <string name="guard_voice">语音不可用。请检查系统语音设置。</string>
     <string name="guard_revoked">辅助已停止。请允许使用相机，再手动开启辅助。</string>
     <string name="guard_failed">分析出错，辅助已停止。触控保护已解除。</string>
+    <string name="guard_camera_settings">打开应用权限设置</string>
+    <string name="guard_camera_settings_help">请在系统设置中打开本应用的权限管理，允许使用相机。</string>
+    <string name="guard_practice_only">这里的触感仅供练习。辅助运行时，触控保护的操作回执已关闭。</string>
+    <string name="guard_practice_gesture_only">没有触感也可以练习这些操作。</string>
+    <string name="guard_practice_success">已识别练习操作 %1$d 次</string>
     <string name="guard_idle_only">仅在辅助待机时可练习。</string>
 </resources>

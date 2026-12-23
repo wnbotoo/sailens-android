@@ -51,18 +51,7 @@ internal fun PracticeTouchGuard(speechEnabled: Boolean, close: () -> Unit) {
             }
             val paired = remember(owner) { feedback.supported(view, true) }
             val confirm = remember(owner) { feedback.supported(view, false) }
-            var missed by remember(owner) { mutableStateOf(false) }
             val instructions = stringResource(R.string.guard_instructions)
-            val targets = remember(owner) { GuardTargets() }
-            fun tryAction(action: GuardAction) {
-                if (!enabled || !view.hasWindowFocus() || lifecycle.currentState != Lifecycle.State.RESUMED) return
-                val effect = when (action) {
-                    GuardAction.Enter -> TouchEffect.Rise
-                    GuardAction.Unlock -> TouchEffect.Fall
-                    GuardAction.Stop -> TouchEffect.Confirm
-                }
-                missed = !feedback.tryEffect(owner, view, effect)
-            }
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -82,24 +71,70 @@ internal fun PracticeTouchGuard(speechEnabled: Boolean, close: () -> Unit) {
                         engine == SpeechEngineState.READY && feedback.gate.maySpeak,
                 ) { Text(stringResource(R.string.guard_listen)) }
                 if (!idle) Text(stringResource(R.string.guard_idle_only))
-                if (!paired || !confirm || missed) Text(stringResource(R.string.guard_unavailable))
+                if (feedback.practiceOnly) Text(stringResource(R.string.guard_practice_only))
                 Text(stringResource(R.string.guard_no_feedback))
-                Text(stringResource(R.string.guard_pair))
-                Column(
-                    Modifier.onGloballyPositioned { targets.origin = it.positionInRoot() }
-                        .guardPresses(targets, enabled, reader, LocalViewConfiguration.current.longPressTimeoutMillis, activate = ::tryAction),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    for (action in GuardAction.entries) {
-                        val stop = action == GuardAction.Stop
-                        if (stop) Text(stringResource(R.string.guard_confirm))
-                        GuardButton(
-                            action, reader, targets, enabled && (if (stop) confirm else paired),
-                            { tryAction(action) }, Modifier.height(if (stop) 96.dp else 80.dp),
-                        )
-                    }
+                key(owner) {
+                    PracticeActions(
+                        enabled, reader, paired, confirm,
+                        eligible = {
+                            feedback.gate.available.value && view.hasWindowFocus() &&
+                                lifecycle.currentState == Lifecycle.State.RESUMED
+                        },
+                        tryEffect = { feedback.tryEffect(owner, view, it) },
+                    )
                 }
             }
         },
     )
+}
+
+/** An accepted gesture and a motor request are separate results. Neither proves a vibration was felt. */
+@Composable
+internal fun PracticeActions(
+    enabled: Boolean,
+    reader: Boolean,
+    paired: Boolean,
+    confirm: Boolean,
+    eligible: () -> Boolean,
+    clock: () -> Long = android.os.SystemClock::uptimeMillis,
+    tryEffect: (TouchEffect) -> Boolean,
+) {
+    val targets = remember { GuardTargets() }
+    val counts = remember(enabled) { mutableStateMapOf<GuardAction, Int>() }
+    var missed by remember(enabled) { mutableStateOf(false) }
+    val activate by rememberUpdatedState<(GuardAction) -> Unit> { action ->
+        if (enabled && eligible()) {
+            counts[action] = (counts[action] ?: 0) + 1
+            val effect = when (action) {
+                GuardAction.Enter -> TouchEffect.Rise
+                GuardAction.Unlock -> TouchEffect.Fall
+                GuardAction.Stop -> TouchEffect.Confirm
+            }
+            val supported = if (action == GuardAction.Stop) confirm else paired
+            missed = supported && !tryEffect(effect)
+        }
+    }
+    Column(
+        Modifier.onGloballyPositioned { targets.origin = it.positionInRoot() }
+            .guardPresses(targets, enabled, reader, LocalViewConfiguration.current.longPressTimeoutMillis, clock) { activate(it) },
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (missed || (!paired && !confirm)) Text(stringResource(R.string.guard_unavailable))
+        for (action in GuardAction.entries) {
+            val stop = action == GuardAction.Stop
+            if (action == GuardAction.Enter || (stop && (paired || confirm))) {
+                val hint = when {
+                    stop && confirm -> R.string.guard_confirm
+                    !stop && paired -> R.string.guard_pair
+                    else -> R.string.guard_practice_gesture_only
+                }
+                Text(stringResource(hint))
+            }
+            GuardButton(
+                action, reader, targets, enabled, { activate(action) },
+                Modifier.height(if (stop) 96.dp else 80.dp),
+                practiceStatus = counts[action]?.let { stringResource(R.string.guard_practice_success, it) },
+            )
+        }
+    }
 }

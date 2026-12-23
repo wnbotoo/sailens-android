@@ -123,6 +123,7 @@ internal class ViewModelMirror(
     seams: MirrorSeams,
     safetyNoticeStore: SafetyNoticeStore = ConfirmedSafetyNotice,
     private val hasVibrator: () -> Boolean = { true },
+    private val cameraGranted: () -> Boolean = { true },
     private val openWorld: (() -> LocalWorldOwner)? = null,
     private val eventsForDelivery: ((SceneResult, List<SceneEvent>) -> List<SceneEvent>)? = null,
     private val elapsedRealtimeNanos: () -> Long = { clock() * 1_000_000L },
@@ -379,7 +380,7 @@ internal class ViewModelMirror(
 
     fun toggleAnalysis() {
         if (!uiState.value.isRunning) {
-            if (!guard.canStart()) return
+            if (!guard.canStart(cameraGranted)) return
             pendingConfirmation = null
         }
         if (!uiState.value.isRunning && (_isStartFeedbackBlocked.value || safetyNotice.isShown.value)) return
@@ -411,6 +412,10 @@ internal class ViewModelMirror(
 
     fun confirmSafetyNotice() {
         if (safetyNotice.isShown.value && !uiState.value.isRunning) {
+            if (!guard.canStart(cameraGranted)) {
+                safetyNotice.dismiss()
+                return
+            }
             handleGuidanceToggle(confirmingSafetyNotice = true)
         }
     }
@@ -565,7 +570,7 @@ internal class ViewModelMirror(
         }
         uiState.stopped { alerts.onStopped() }
         alerts.endOfSession()
-        practice.cleaning(reset)
+        practice.cleaning(reset, runs = runs)
     }
 
     /**
@@ -583,7 +588,7 @@ internal class ViewModelMirror(
         haptics.cancel()
         guard.leaveRun()
         releaseSceneAnalysisResources()
-        practice.cleaning(checkNotNull(releaseJob), next = null)
+        practice.cleaning(checkNotNull(releaseJob), next = null, runs = runs)
         engineLease.close()
     }
 

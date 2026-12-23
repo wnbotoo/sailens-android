@@ -18,13 +18,19 @@ internal class PracticeOwner(private val gate: PracticeGate) {
     }
 
     @Synchronized
-    fun cleaning(job: Job, next: Phase? = Phase.Idle) {
+    fun cleaning(job: Job, next: Phase? = Phase.Idle, runs: GuidanceRunSequencer? = null) {
         publish(Phase.Cleaning)
         val token = generation
-        job.invokeOnCompletion { cause ->
+        fun drained() {
             synchronized(this) {
-                if (token == generation && cause == null) gate.publish(this, next)
+                if (token != generation) return
+                // Once all work is over a departing owner can always unregister. For a
+                // surviving owner, a failed cleanup must not make speech available.
+                gate.publish(this, if (next != null && job.isCancelled) Phase.Failed else next)
             }
         }
+        // A stop can be cancelled before it has joined the previous frame. A failing
+        // analysis flow already owns the frame, so its own completion suffices.
+        if (runs != null) runs.whenDrained(::drained) else job.invokeOnCompletion { drained() }
     }
 }

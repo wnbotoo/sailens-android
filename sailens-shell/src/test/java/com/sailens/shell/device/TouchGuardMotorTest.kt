@@ -44,6 +44,39 @@ class TouchGuardMotorTest {
     }
 
     @Test
+    fun motorAndEligibilityAreRecheckedAfterPreparingAnEffect() {
+        val context = RuntimeEnvironment.getApplication()
+        val motor = shadowOf(context.getSystemService(VibratorManager::class.java)!!.defaultVibrator)
+        motor.setHasVibrator(true)
+        motor.setSupportedPrimitives(listOf(PRIMITIVE_QUICK_RISE, PRIMITIVE_QUICK_FALL))
+        Settings.System.putInt(context.contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1)
+        val manager = HapticManager(context)
+        var confirms = 0
+        val view = object : View(context) {
+            override fun hasWindowFocus() = true
+            override fun isShown() = true
+            override fun isAttachedToWindow() = true
+            override fun performHapticFeedback(feedbackConstant: Int): Boolean {
+                confirms++
+                return true
+            }
+        }
+        view.isHapticFeedbackEnabled = true
+        var checks = 0
+        assertFalse(manager.touch(view, TouchEffect.Rise) { ++checks == 1 })
+        assertEquals(2, checks)
+        assertNull(motor.vibrationAttributesFromLastVibration)
+        assertTrue(manager.touch(view, TouchEffect.Confirm) { true })
+        assertEquals(1, confirms)
+        assertFalse(manager.touch(view, TouchEffect.Confirm) {
+            manager.play(GuidanceHaptic.AHEAD)
+            true
+        })
+        assertEquals(1, confirms)
+        assertTrue(manager.busy())
+    }
+
+    @Test
     fun releaseNeverEnablesTheAutomaticExperiments() {
         for (stop in listOf(false, true)) for (pair in listOf(false, true)) {
             assertEquals(GuardTrials(), GuardTrials.configured(false, stop, pair))

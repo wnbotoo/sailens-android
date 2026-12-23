@@ -21,12 +21,12 @@ internal enum class GuardAction { Enter, Unlock, Stop }
 
 /** The first down decides the target. A second finger disqualifies unlock for the whole stream. */
 internal class GuardPress(private val slop: Float, private val timeout: Long) {
-    private data class Press(val action: GuardAction, val origin: Offset, val bounds: Rect, val at: Long)
+    class Press(val action: GuardAction, val origin: Offset, val bounds: Rect, val at: Long)
     private val down = mutableSetOf<Long>()
     private val candidates = mutableMapOf<Long, Press>()
     private var multiple = false
     private var finished = false
-    private val winner get() = candidates.values.minByOrNull { it.at }
+    val winner get() = candidates.values.minByOrNull { it.at }
     val action get() = winner?.action
 
     fun down(id: Long, position: Offset, target: GuardAction?, bounds: Rect, now: Long) {
@@ -91,6 +91,7 @@ internal fun Modifier.guardPresses(
         try {
             awaitEachGesture {
                 val press = GuardPress(viewConfiguration.touchSlop, timeoutMs)
+                var timed: GuardPress.Press? = null
                 do {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val now = clock()
@@ -108,9 +109,13 @@ internal fun Modifier.guardPresses(
                             press.up(change.id.value, now)?.let(activate)
                         }
                     }
+                    // A second stop finger can take over with its own start time.
+                    val winner = press.winner
+                    if (winner === timed) continue
+                    timed = winner
                     timer?.cancel()
                     targets.progress = null
-                    if (press.action != null) timer = launch {
+                    if (winner != null) timer = launch {
                         while (true) {
                             val time = clock()
                             val left = press.remaining(time) ?: break

@@ -509,5 +509,10 @@
     <string name="guard_voice">Voice unavailable. Check the system speech settings.</string>
     <string name="guard_revoked">Guidance stopped. Allow camera access, then start guidance again.</string>
     <string name="guard_failed">Analysis failed. Guidance stopped. Touch guard is off.</string>
+    <string name="guard_camera_settings">Open app settings</string>
+    <string name="guard_camera_settings_help">In system settings, open this app’s permissions and allow camera access.</string>
+    <string name="guard_practice_only">These vibrations are for practice. Touch guard feedback is off during guidance.</string>
+    <string name="guard_practice_gesture_only">You can still practice these actions without vibration.</string>
+    <string name="guard_practice_success">Practice actions recognized: %1$d</string>
     <string name="guard_idle_only">Practice is available only when guidance is idle.</string>
 </resources>

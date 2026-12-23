@@ -53,5 +53,11 @@ class TouchGuardStringsTest {
         guard_voice|Voice unavailable. Check the system speech settings.|语音不可用。请检查系统语音设置。
         guard_revoked|Guidance stopped. Allow camera access, then start guidance again.|辅助已停止。请允许使用相机，再手动开启辅助。
         guard_failed|Analysis failed. Guidance stopped. Touch guard is off.|分析出错，辅助已停止。触控保护已解除。
+        guard_camera_settings|Open app settings|打开应用权限设置
+        guard_camera_settings_help|In system settings, open this app’s permissions and allow camera access.|请在系统设置中打开本应用的权限管理，允许使用相机。
+        guard_practice_only|These vibrations are for practice. Touch guard feedback is off during guidance.|这里的触感仅供练习。辅助运行时，触控保护的操作回执已关闭。
+        guard_practice_gesture_only|You can still practice these actions without vibration.|没有触感也可以练习这些操作。
+        guard_practice_success|Practice actions recognized: %1${'$'}d|已识别练习操作 %1${'$'}d 次
+        guard_idle_only|Practice is available only when guidance is idle.|仅在辅助待机时可练习。
     """
 }
