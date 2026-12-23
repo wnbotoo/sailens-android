@@ -22,7 +22,7 @@ import com.sailens.output.HapticPlayer
 class HapticManager(context: Context) {
 
     private val player = HapticPlayer(context)
-    private val arbiter = HapticArbiter(clock = SystemClock::elapsedRealtime)
+    private val arbiter = HapticArbiter(hasVibrator = player::hasVibrator, clock = SystemClock::elapsedRealtime)
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private val motorWait: MotorWait = MotorWait(
@@ -40,12 +40,13 @@ class HapticManager(context: Context) {
      * A new pattern cancels the one in progress, so without this a MEDIUM rhythm would cut a
      * CRITICAL one short -- and a rhythm cut short is a different symbol.
      *
-     * @return whether the pattern was played.
+     * @return whether the vibrator was asked to play the pattern.
      */
     fun trigger(event: SceneEvent): Boolean {
         val haptic = GuidanceHaptic.forEvent(event)
-        val claimed = arbiter.tryClaim(SpeechScale.of(event), haptic.durationMs)
-        if (claimed) player.play(timings = haptic.timings, amplitude = GuidanceHaptic.amplitudeFor(event))
+        val claimed = arbiter.tryClaim(SpeechScale.of(event), haptic.durationMs) {
+            player.play(timings = haptic.timings, amplitude = GuidanceHaptic.amplitudeFor(event))
+        }
         motorWait.reschedule()
         return claimed
     }
@@ -187,7 +188,7 @@ enum class NavigationClaim { STARTED, QUEUED, REFUSED }
  * longest it waits is what is playing now, plus the strictly higher patterns that interrupt that one
  * (at most one per priority level, and alarms), however often new rhythms are asked for.
  */
-internal class HapticArbiter(private val clock: () -> Long) {
+internal class HapticArbiter(private val hasVibrator: () -> Boolean, private val clock: () -> Long) {
     private var activePriority: Int? = null
     private var activeUntilMs: Long = 0L
     private var reserved: Reservation? = null
@@ -199,7 +200,7 @@ internal class HapticArbiter(private val clock: () -> Long) {
         val priority: Int,
         val durationMs: Long,
         val expiresAtMs: Long,
-        val start: () -> Unit,
+        val start: () -> Boolean,
         val onResult: (played: Boolean) -> Unit,
     )
 
@@ -210,7 +211,13 @@ internal class HapticArbiter(private val clock: () -> Long) {
      * old one's result is that it did not play. Held off by another navigation rhythm it is refused, as ever.
      */
     @Synchronized
-    fun claimOrQueueNavigation(priority: Int, durationMs: Long, expiresAtMs: Long, start: () -> Unit, onQueuedResult: (played: Boolean) -> Unit): NavigationClaim {
+    fun claimOrQueueNavigation(
+        priority: Int,
+        durationMs: Long,
+        expiresAtMs: Long,
+        start: () -> Boolean,
+        onQueuedResult: (played: Boolean) -> Unit,
+    ): NavigationClaim {
         val now = clock()
         startReservedIfFree(now)
         val active = activePriority
@@ -218,14 +225,13 @@ internal class HapticArbiter(private val clock: () -> Long) {
             if (active != Int.MAX_VALUE) return NavigationClaim.REFUSED
             val waiting = queuedNavigation
             if (waiting != null && now <= waiting.expiresAtMs && waiting.priority > priority) return NavigationClaim.REFUSED
+            // Only queuing defers play's own hardware check. A missing motor cannot take a waiting place.
+            if (!hasVibrator()) return NavigationClaim.REFUSED
             queuedNavigation = QueuedNavigation(priority, durationMs, expiresAtMs, start, onQueuedResult)
             waiting?.onResult?.invoke(false)
             return NavigationClaim.QUEUED
         }
-        activePriority = priority
-        activeUntilMs = now + durationMs
-        start()
-        return NavigationClaim.STARTED
+        return if (startNavigation(priority, durationMs, now, start)) NavigationClaim.STARTED else NavigationClaim.REFUSED
     }
 
     @Synchronized
@@ -236,11 +242,17 @@ internal class HapticArbiter(private val clock: () -> Long) {
     }
 
     @Synchronized
-    fun tryClaim(priority: Int, durationMs: Long): Boolean {
+    fun tryClaim(priority: Int, durationMs: Long, start: () -> Boolean): Boolean {
         val now = clock()
         startReservedIfFree(now)
         val active = activePriority
         if (active != null && now < activeUntilMs && priority <= active) return false
+        return startNavigation(priority, durationMs, now, start)
+    }
+
+    // A failed request neither delivers the prompt nor preempts the previous rhythm.
+    private fun startNavigation(priority: Int, durationMs: Long, now: Long, start: () -> Boolean): Boolean {
+        if (!start()) return false
         activePriority = priority
         activeUntilMs = now + durationMs
         return true
@@ -291,11 +303,9 @@ internal class HapticArbiter(private val clock: () -> Long) {
             navigation.onResult(false)
             return false
         }
-        activePriority = navigation.priority
-        activeUntilMs = now + navigation.durationMs
-        navigation.start()
-        navigation.onResult(true)
-        return true
+        val played = startNavigation(navigation.priority, navigation.durationMs, now, navigation.start)
+        navigation.onResult(played)
+        return played
     }
 
     /** When the motor will be free for what waits for it; null when nothing does. */
