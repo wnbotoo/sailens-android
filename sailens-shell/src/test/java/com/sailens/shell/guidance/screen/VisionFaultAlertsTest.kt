@@ -31,10 +31,10 @@ class VisionFaultAlertsTest {
     private var motor: Motor? = null
 
     private inner class Motor {
-        val arbiter = HapticArbiter(clock = { now })
+        val arbiter = HapticArbiter(hasVibrator = { true }, clock = { now })
 
         /** A navigation rhythm, as `HapticManager.trigger` asks for it. */
-        fun navigation(priority: EventPriority, durationMs: Long): Boolean = arbiter.tryClaim(priority.value, durationMs)
+        fun navigation(priority: EventPriority, durationMs: Long): Boolean = arbiter.tryClaim(priority.value, durationMs) { true }
 
         /** HapticManager's timer. */
         fun tick() {

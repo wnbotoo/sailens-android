@@ -8,7 +8,63 @@ import org.junit.Test
 
 class HapticArbiterTest {
     private var now = 1_000L
-    private val arbiter = HapticArbiter(clock = { now })
+    private var motorAvailable = true
+    private val arbiter = HapticArbiter(hasVibrator = { motorAvailable }, clock = { now })
+
+    private fun HapticArbiter.tryClaim(priority: Int, durationMs: Long): Boolean =
+        tryClaim(priority, durationMs) { motorAvailable }
+
+    @Test
+    fun `a refused motor request leaves the motor free`() {
+        assertFalse(arbiter.tryClaim(3, 400) { false })
+        assertEquals(NavigationClaim.REFUSED, arbiter.claimOrQueueNavigation(3, 400, now + 500, { false }) {
+            error("an immediate refusal has no queued result")
+        })
+        assertTrue(arbiter.tryClaim(1, 100))
+    }
+
+    @Test
+    fun `failed preemption keeps the previous rhythm and its original end`() {
+        assertTrue(arbiter.tryClaim(2, 400))
+        now += 100
+        assertFalse(arbiter.tryClaim(3, 500) { false })
+        assertFalse(arbiter.tryClaim(2, 100) { error("still busy") })
+        now += 300
+        assertTrue(arbiter.tryClaim(1, 100))
+    }
+
+    @Test
+    fun `a missing motor cannot take or replace a waiting place behind an alarm`() {
+        arbiter.claimUnconditionally(500)
+        motorAvailable = false
+        assertEquals(NavigationClaim.REFUSED, arbiter.navigation("first", 1))
+        assertNull(arbiter.reservationFreeAtMs())
+        motorAvailable = true
+        assertEquals(NavigationClaim.QUEUED, arbiter.navigation("waiting", 1))
+        motorAvailable = false
+        assertEquals(NavigationClaim.REFUSED, arbiter.navigation("new", 3))
+        motorAvailable = true
+        now += 500
+        assertTrue(arbiter.startReservedIfFree())
+        assertEquals(listOf("waiting"), played)
+        assertEquals(mapOf("waiting" to true), results)
+    }
+
+    @Test
+    fun `failed queued playback reports once without claiming the motor or leaving a timer`() {
+        val answers = mutableListOf<Boolean>()
+        arbiter.claimUnconditionally(100)
+        val claim = arbiter.claimOrQueueNavigation(3, 500, now + 200, { motorAvailable }) { answers += it }
+        assertEquals(NavigationClaim.QUEUED, claim)
+        wait.reschedule()
+        motorAvailable = false
+        runTimersUntil(now + 100)
+        assertNull(timerDueAt)
+        assertFalse(arbiter.startReservedIfFree())
+        assertEquals(listOf(false), answers)
+        motorAvailable = true
+        assertTrue(arbiter.tryClaim(1, 100))
+    }
 
     @Test
     fun `a lower or equal priority rhythm does not cut one still playing`() {
@@ -139,12 +195,12 @@ class HapticArbiterTest {
     private val results = mutableMapOf<String, Boolean>()
 
     private fun HapticArbiter.navigation(name: String, priority: Int, durationMs: Long = 100, expiresAtMs: Long = Long.MAX_VALUE) =
-        claimOrQueueNavigation(priority, durationMs, expiresAtMs, start = { played += name }, onQueuedResult = { results[name] = it })
+        claimOrQueueNavigation(priority, durationMs, expiresAtMs, start = { played.add(name) }, onQueuedResult = { results[name] = it })
 
     @Test
     fun `a rhythm alone waits for an alarm, and starts when the motor is free, with no frame`() {
         var now = 0L
-        val arbiter = HapticArbiter { now }
+        val arbiter = HapticArbiter(hasVibrator = { true }) { now }
         arbiter.claimUnconditionally(940)
         assertEquals(NavigationClaim.QUEUED, arbiter.navigation("n", 24))
         assertEquals(940L, arbiter.reservationFreeAtMs())
@@ -158,7 +214,7 @@ class HapticArbiterTest {
     @Test
     fun `a lower rhythm cannot take the place of a higher one waiting, and the motor plays the higher`() {
         var now = 0L
-        val arbiter = HapticArbiter { now }
+        val arbiter = HapticArbiter(hasVibrator = { true }) { now }
         arbiter.claimUnconditionally(940)
         assertEquals(NavigationClaim.QUEUED, arbiter.navigation("critical", 28))
         assertEquals(NavigationClaim.REFUSED, arbiter.navigation("low", 8))
@@ -169,7 +225,7 @@ class HapticArbiterTest {
 
     @Test
     fun `an equal or higher rhythm takes the place, and the one it replaces did not play`() {
-        val arbiter = HapticArbiter { 0L }
+        val arbiter = HapticArbiter(hasVibrator = { true }) { 0L }
         arbiter.claimUnconditionally(940)
         arbiter.navigation("a", 16)
         assertEquals(NavigationClaim.QUEUED, arbiter.navigation("b", 16))
@@ -181,7 +237,7 @@ class HapticArbiterTest {
     @Test
     fun `one that expired while waiting loses its place, and does not play`() {
         var now = 0L
-        val arbiter = HapticArbiter { now }
+        val arbiter = HapticArbiter(hasVibrator = { true }) { now }
         arbiter.claimUnconditionally(940)
         arbiter.navigation("old", 28, expiresAtMs = 500)
         now = 600
@@ -191,7 +247,7 @@ class HapticArbiterTest {
         arbiter.startReservedIfFree(now)
         assertEquals(listOf("new"), played)
 
-        val alone = HapticArbiter { now }
+        val alone = HapticArbiter(hasVibrator = { true }) { now }
         alone.claimUnconditionally(100)
         alone.navigation("late", 28, expiresAtMs = now + 50)
         assertTrue(!alone.startReservedIfFree(now + 200))
@@ -201,7 +257,7 @@ class HapticArbiterTest {
     @Test
     fun `a fault rhythm reserved goes first, and the rhythm waiting after it`() {
         var now = 0L
-        val arbiter = HapticArbiter { now }
+        val arbiter = HapticArbiter(hasVibrator = { true }) { now }
         arbiter.claimUnconditionally(100)
         arbiter.navigation("n", 24, durationMs = 50)
         arbiter.claimOrReserve(28, 200) { played += "fault" }
@@ -241,7 +297,7 @@ class HapticArbiterTest {
             arbiter.claimUnconditionally(durationMs = 100)
             arbiter.claimOrReserve(priority = 0, durationMs = 200) { log += "fault" to now }
             wait.reschedule()
-            arbiter.claimOrQueueNavigation(priority = 3, durationMs = 60, expiresAtMs = 2_000, start = { log += "navigation" to now }, onQueuedResult = {})
+            arbiter.claimOrQueueNavigation(priority = 3, durationMs = 60, expiresAtMs = 2_000, start = { log.add("navigation" to now) }, onQueuedResult = {})
             wait.reschedule()
             runTimersUntil(1_500)
         }
@@ -254,7 +310,7 @@ class HapticArbiterTest {
         val log = playsAt(1_000) { log ->
             arbiter.claimUnconditionally(durationMs = 100)
             arbiter.claimOrReserve(priority = 0, durationMs = 200) { log += "fault" to now }
-            arbiter.claimOrQueueNavigation(priority = 3, durationMs = 60, expiresAtMs = 2_000, start = { log += "navigation" to now }, onQueuedResult = {})
+            arbiter.claimOrQueueNavigation(priority = 3, durationMs = 60, expiresAtMs = 2_000, start = { log.add("navigation" to now) }, onQueuedResult = {})
             wait.reschedule()
             arbiter.cancelReservation()
             wait.reschedule()
@@ -267,7 +323,7 @@ class HapticArbiterTest {
     fun `when a shorter rhythm replaces the one playing, what waits starts when the motor is free, not when it would have been`() {
         val log = playsAt(1_000) { log ->
             arbiter.claimUnconditionally(durationMs = 940)
-            arbiter.claimOrQueueNavigation(priority = 3, durationMs = 60, expiresAtMs = 3_000, start = { log += "navigation" to now }, onQueuedResult = {})
+            arbiter.claimOrQueueNavigation(priority = 3, durationMs = 60, expiresAtMs = 3_000, start = { log.add("navigation" to now) }, onQueuedResult = {})
             wait.reschedule()
             now = 1_100
             arbiter.claimUnconditionally(durationMs = 700)
@@ -281,7 +337,7 @@ class HapticArbiterTest {
     fun `when the motor is taken again before the timer is due, the timer looks again`() {
         val log = playsAt(1_000) { log ->
             arbiter.claimUnconditionally(durationMs = 100)
-            arbiter.claimOrQueueNavigation(priority = 3, durationMs = 60, expiresAtMs = 2_000, start = { log += "navigation" to now }, onQueuedResult = {})
+            arbiter.claimOrQueueNavigation(priority = 3, durationMs = 60, expiresAtMs = 2_000, start = { log.add("navigation" to now) }, onQueuedResult = {})
             wait.reschedule()
             now = 1_050
             arbiter.claimUnconditionally(durationMs = 200)
@@ -299,7 +355,7 @@ class HapticArbiterTest {
 
     @Test
     fun `held off by another navigation rhythm it is refused, as ever`() {
-        val arbiter = HapticArbiter { 0L }
+        val arbiter = HapticArbiter(hasVibrator = { true }) { 0L }
         assertEquals(NavigationClaim.STARTED, arbiter.navigation("a", 24))
         assertEquals(NavigationClaim.REFUSED, arbiter.navigation("b", 24))
         assertEquals(NavigationClaim.STARTED, arbiter.navigation("c", 28))
@@ -307,7 +363,7 @@ class HapticArbiterTest {
 
     @Test
     fun `navigation vibration off drops it, and a stop drops it without a word`() {
-        val arbiter = HapticArbiter { 0L }
+        val arbiter = HapticArbiter(hasVibrator = { true }) { 0L }
         arbiter.claimUnconditionally(940)
         arbiter.navigation("a", 24)
         arbiter.dropQueuedNavigation()

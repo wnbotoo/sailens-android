@@ -26,12 +26,12 @@ internal class SimHaptics(
     private val now: () -> Long,
     private val vibrates: Boolean = true,
 ) : HapticDevice {
-    // HapticManager.kt:35
-    private val arbiter = HapticArbiter(clock = clock)
+    // HapticManager.kt:25
+    private val arbiter = HapticArbiter(hasVibrator = { vibrates }, clock = clock)
 
     private val posted = mutableListOf<() -> Unit>()
 
-    // HapticManager.kt:238-244
+    // HapticManager.kt:28-34
     private val motorWait: MotorWait = MotorWait(
         arbiter,
         clock = clock,
@@ -76,17 +76,16 @@ internal class SimHaptics(
         return own
     }
 
-    // HapticManager.kt:253-259
+    // HapticManager.kt:45-52
     override fun trigger(event: SceneEvent): Boolean = calling {
         val haptic = GuidanceHaptic.forEvent(event)
-        val claimed = arbiter.tryClaim(SpeechScale.of(event), haptic.durationMs)
-        if (claimed) vibrator(haptic)
+        val claimed = arbiter.tryClaim(SpeechScale.of(event), haptic.durationMs) { vibrator(haptic) }
         motorWait.reschedule()
         line("trigger", haptic, if (claimed) "played" else "refused")
         claimed
     }
 
-    // HapticManager.kt:268-281
+    // HapticManager.kt:61-74
     override fun triggerOrQueue(event: SceneEvent, onQueuedResult: (played: Boolean) -> Unit): NavigationClaim = calling { token ->
         val haptic = GuidanceHaptic.forEvent(event)
         var startedNow = false
@@ -95,8 +94,9 @@ internal class SimHaptics(
             durationMs = haptic.durationMs,
             expiresAtMs = event.expiresAt,
             start = {
-                if (started(token, "queue", haptic)) startedNow = true
-                vibrator(haptic)
+                val played = vibrator(haptic)
+                if (played && started(token, "queue", haptic)) startedNow = true
+                played
             },
             onQueuedResult = { played ->
                 if (!played) line("drop", haptic)
@@ -108,7 +108,7 @@ internal class SimHaptics(
         claim
     }
 
-    // HapticManager.kt:293-299
+    // HapticManager.kt:86-92
     override fun playOrReserve(haptic: GuidanceHaptic, speechPriority: Int, amplitude: Int, onPlayed: () -> Unit) = calling { token ->
         val startedNow = arbiter.claimOrReserve(speechPriority, haptic.durationMs) {
             started(token, "reserve", haptic)
@@ -119,14 +119,14 @@ internal class SimHaptics(
         if (!startedNow) line("reserve", haptic, "reserved")
     }
 
-    // HapticManager.kt:302-305
+    // HapticManager.kt:104-107
     override fun cancelReservation() = calling {
         line("cancel_reservation")
         arbiter.cancelReservation()
         motorWait.reschedule()
     }
 
-    // HapticManager.kt:314-319
+    // HapticManager.kt:116-128
     override fun play(haptic: GuidanceHaptic): Boolean = calling {
         arbiter.claimUnconditionally(haptic.durationMs)
         val vibrated = vibrator(haptic)
@@ -142,7 +142,7 @@ internal class SimHaptics(
         motorWait.reschedule()
     }
 
-    // HapticManager.kt:326-331
+    // HapticManager.kt:135-140
     override fun cancelNavigation() = calling {
         line("cancel_navigation")
         arbiter.dropQueuedNavigation()
@@ -152,13 +152,13 @@ internal class SimHaptics(
         motorWait.reschedule()
     }
 
-    // HapticManager.kt:334-338
+    // HapticManager.kt:143-147
     override fun cancel() = calling {
         line("cancel")
         arbiter.stop()
         motorWait.reschedule()
     }
 
-    /** `HapticManager.kt:345`, private there. */
+    /** `HapticManager.kt:154`, private there. */
     private val GuidanceHaptic.durationMs: Long get() = timings.sum()
 }

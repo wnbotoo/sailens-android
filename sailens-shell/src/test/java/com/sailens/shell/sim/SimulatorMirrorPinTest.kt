@@ -59,7 +59,7 @@ class SimulatorMirrorPinTest {
             Pin("SceneAnalysisViewModel.kt") { file("$SOURCES/guidance/screen/SceneAnalysisViewModel.kt") } to
                 "5a7480f30684ae1770ace6e1f2a01bb5295a5fc0afa10626ada9de498bcfb805",
             Pin("HapticManager.kt") { file("$SOURCES/device/HapticManager.kt") } to
-                "9f74117b704791f5e5d1aeca7554d949774958db494c0869a7e263c84158c8e4",
+                "6623bb8607eb6cf151032f58a4e6f81f3510c778175f3adf23e47014df927147",
             Pin("GuidanceAnnouncements.kt") { file("$SOURCES/device/GuidanceAnnouncements.kt") } to
                 "649e61b00cda9b5d66ac6622b3a780d1792e8a87416104b60fc50d7ac3fe8cef",
             Pin("ShellModule.kt, SharedEngineOwner(…)") { call(file("$SOURCES/di/ShellModule.kt"), "SharedEngineOwner(") } to
