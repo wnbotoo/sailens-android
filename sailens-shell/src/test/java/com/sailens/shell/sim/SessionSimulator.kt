@@ -92,6 +92,8 @@ internal object SessionSimulator {
         handshakeTimeoutMs: Long = 30_000,
         depth: SimulatedDepthModel? = null,
         queuedRiskExpiryMs: Long? = null,
+        beforeFrame: ((Int, ViewModelMirror, SimHaptics) -> Unit)? = null,
+        onGuardStop: ((ViewModelMirror, SimHaptics) -> Unit)? = null,
         observeWorld: ((Long, LocalWorldReader) -> Unit)? = null,
     ): SessionRun {
         val frames = script.scenario.frames
@@ -259,13 +261,18 @@ internal object SessionSimulator {
         for (action in script.actions) {
             director.schedule(action.atMs, EventKind.SCRIPT) {
                 timeline.script(action.label)
-                perform(action, mirror, director, gates, speech, settings, screenReaderActive, description, origin, pipeline.world)
+                if (action is ScriptAction.Stop && onGuardStop != null) {
+                    onGuardStop(mirror, haptics)
+                } else {
+                    perform(action, mirror, director, gates, speech, settings, screenReaderActive, description, origin, pipeline.world)
+                }
             }
         }
         val delivered = mutableListOf<Int>()
         frames.forEachIndexed { index, frame ->
             if (frame.delivery == FrameDelivery.Lost) return@forEachIndexed
             director.schedule(script.frameAtMs(index), EventKind.FRAME) {
+                beforeFrame?.invoke(index, mirror, haptics)
                 pipeline.stationary.value = frame.stationary
                 pipeline.currentIndex = index
                 if (director.deliver(index, pipeline.cameraFrame(index))) delivered += index

@@ -61,6 +61,10 @@ internal class SimHaptics(
     private fun line(kind: String, rhythm: GuidanceHaptic? = null, result: String? = null) =
         record(TimelineEntry.Motor(now(), kind, rhythm, result))
 
+    fun touch(submit: () -> Boolean): Boolean = arbiter.touch { vibrates && submit() }
+
+    override fun busy(): Boolean = arbiter.busy()
+
     fun occupyProtected(durationMs: Long) {
         arbiter.claimUnconditionally(durationMs)
         motorWait.reschedule()

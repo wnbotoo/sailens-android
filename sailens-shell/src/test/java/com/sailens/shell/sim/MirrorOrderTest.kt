@@ -576,6 +576,71 @@ class MirrorOrderTest {
     }
 
     @Test
+    fun `guard changes never request a run and the live stop path resets exactly once`() {
+        started()
+        val guard = mirror.guard
+        val run = checkNotNull(guard.current.run)
+        mirror.permissionChecked(run, true)
+        assertTrue(guard.enter(guard.current))
+        val first = guard.current
+        assertTrue(guard.unlock(first))
+        assertTrue(guard.enter(guard.current))
+        mirror.stopRun(first, 300)
+        assertEquals(emptyList<String>(), taken())
+        val second = guard.current
+        mirror.stopRun(second, 300)
+        val ended = guard.current
+        mirror.stopRun(second, 300)
+        mirror.toggleAnalysis()
+        assertEquals(
+            listOf("alerts.onStallWatchStopped", "output.stop", "runs.stop", "output.stop: speech and motor",
+                "alerts.onStopped running=true scope=active", "alerts.endOfSession"),
+            taken(),
+        )
+        assertFalse(mirror.practiceGate.available.value)
+        assertEquals(listOf("reset"), drained())
+        assertTrue(mirror.practiceGate.available.value)
+        assertTrue(mirror.takeStopConfirmation(ended))
+        assertFalse(mirror.takeStopConfirmation(ended))
+        advanceTo(now + 301)
+        mirror.toggleAnalysis()
+        drained()
+        mirror.stopRun(second, 300)
+        mirror.permissionChecked(run, false)
+        assertTrue(ui.isRunning)
+        assertEquals(emptyList<String>(), taken())
+    }
+
+    @Test
+    fun `a later start discards an unclaimed stop receipt`() {
+        started()
+        val guard = mirror.guard
+        mirror.permissionChecked(checkNotNull(guard.current.run), true)
+        assertTrue(guard.enter(guard.current))
+        mirror.stopRun(guard.current, 300)
+        val ended = guard.current
+        drained()
+        advanceTo(now + 301)
+        mirror.toggleAnalysis()
+        assertFalse(mirror.takeStopConfirmation(ended))
+        drained()
+        assertTrue(ui.isRunning)
+    }
+
+    @Test
+    fun `revocation stops only the granted run once`() {
+        started()
+        val run = checkNotNull(mirror.guard.current.run)
+        mirror.permissionChecked(run, false)
+        assertTrue(ui.isRunning)
+        mirror.permissionChecked(run, true)
+        mirror.permissionChecked(run, false)
+        mirror.permissionChecked(run, false)
+        assertEquals(1, drained().count { it == "reset" })
+        assertFalse(ui.isRunning)
+    }
+
+    @Test
     fun `stop`() {
         started()
         mirror.toggleAnalysis()

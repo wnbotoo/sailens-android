@@ -12,6 +12,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sailens.guidance.trace.capture.MarkerSource
 import com.sailens.shell.R
+import com.sailens.shell.guidance.screen.LocalLiveActions
 import com.sailens.shell.design.components.PrimaryActionButton
 import com.sailens.shell.design.theme.SailensDimens
 import org.koin.compose.koinInject
@@ -26,11 +27,13 @@ internal fun FieldCaptureMarkerButton(modifier: Modifier = Modifier) {
     val markers: MissedAlertMarkers = koinInject()
     val capturing by controller.isCapturing.collectAsStateWithLifecycle()
     if (!capturing) return
+    val live = LocalLiveActions.current
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(SailensDimens.spaceXs)) {
         PrimaryActionButton(
             text = stringResource(R.string.btn_mark_missed_alert),
-            onClick = { markers.mark(MarkerSource.SCREEN_BUTTON) },
+            enabled = live.enabled,
+            onClick = { if (live.enabled && live.allowed()) markers.mark(MarkerSource.SCREEN_BUTTON) },
             modifier = Modifier.fillMaxWidth(),
         )
         Text(

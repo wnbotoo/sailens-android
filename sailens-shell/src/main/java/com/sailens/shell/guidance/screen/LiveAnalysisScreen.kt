@@ -3,6 +3,19 @@ package com.sailens.shell.guidance.screen
 import com.sailens.shell.guidance.overlay.overlayRotationDegrees
 import com.sailens.camera.CameraViewModel
 import android.view.Surface
+import android.content.pm.PackageManager
+import androidx.compose.foundation.focusGroup
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.sailens.camera.Permission
+import com.sailens.shell.device.TouchEffect
+import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.requiredSize
@@ -41,6 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -160,10 +174,6 @@ fun LiveAnalysisScreen(
         onDispose { processLifecycle.removeObserver(observer) }
     }
 
-    val onToggleClick = viewModel::toggleAnalysis
-    val onReplay = viewModel::replayLastGuidance
-    val onOverlayModeChange: (SceneOverlayMode) -> Unit = viewModel::setOverlayMode
-
     // Shown instead of the start until its current version is confirmed (SafetyNoticeGate).
     val safetyNoticeShown by viewModel.isSafetyNoticeShown.collectAsStateWithLifecycle()
     val startFeedbackBlocked by viewModel.isStartFeedbackBlocked.collectAsStateWithLifecycle()
@@ -178,7 +188,12 @@ fun LiveAnalysisScreen(
     }
     if (startFeedbackBlocked) {
         GuidanceStartFeedbackDialog(
-            onOpenSettings = { if (viewModel.dismissStartFeedback()) onOpenSettings() },
+            onOpenSettings = {
+                if (viewModel.dismissStartFeedback()) {
+                    viewModel.leaveLive()
+                    onOpenSettings()
+                }
+            },
             onDismiss = { if (viewModel.dismissStartFeedback()) restoreStartFocus = true },
         )
     } else if (safetyNoticeShown) {
@@ -188,28 +203,146 @@ fun LiveAnalysisScreen(
         )
     }
 
-    if (isLandscape) {
-        ContentForLandscape(
-            state = state,
-            onToggleClick = onToggleClick,
-            startButtonFocus = startButtonFocus,
-            onOpenSettings = onOpenSettings,
-            onOpenDescribe = onOpenDescribe,
-            onReplay = onReplay,
-            onOverlayModeChange = onOverlayModeChange,
-            modifier = modifier,
-        )
-    } else {
-        ContentForPortrait(
-            state = state,
-            onToggleClick = onToggleClick,
-            startButtonFocus = startButtonFocus,
-            onOpenSettings = onOpenSettings,
-            onOpenDescribe = onOpenDescribe,
-            onReplay = onReplay,
-            onOverlayModeChange = onOverlayModeChange,
-            modifier = modifier,
-        )
+    val guard = viewModel.guard
+    val controls = guard.state.collectAsStateWithLifecycle().value
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val phase by lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+    val resumed = phase == Lifecycle.State.RESUMED
+    val ready = resumed && windowFocused && !startFeedbackBlocked && !safetyNoticeShown
+    val timeout = LocalViewConfiguration.current.doubleTapTimeoutMillis
+    val entryFocus = remember { FocusRequester() }
+    val headingFocus = remember { FocusRequester() }
+    var focusEntry by remember { mutableStateOf(false) }
+    fun foreground() = lifecycle.currentState == Lifecycle.State.RESUMED && view.hasWindowFocus() &&
+        !viewModel.isSafetyNoticeShown.value && !viewModel.isStartFeedbackBlocked.value
+    fun granted() = context.checkSelfPermission(Permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    var cameraGranted by remember { mutableStateOf(granted()) }
+    var permissionEpoch by remember { mutableIntStateOf(0) }
+    var stoppedHere by remember { mutableStateOf<LiveControls?>(null) }
+    LaunchedEffect(controls.run, controls.result, resumed, windowFocused) {
+        // Android may end the input stream with the losing window. Don't strand non-touch input.
+        if (!windowFocused || !resumed) guard.pointers(false)
+        if (!resumed) return@LaunchedEffect
+        do {
+            cameraGranted = granted()
+            controls.run?.let {
+                viewModel.permissionChecked(it, cameraGranted)
+                if (guard.current.result == GuardResult.Revoked) permissionEpoch++
+            }
+            if (controls.run == null && controls.result != GuardResult.Revoked) break
+            delay(1000)
+        } while (true)
+    }
+
+    val canEnter = state.isRunning && controls.run != null && cameraGranted && ready
+    val feedback = viewModel.guardFeedback
+    fun effect(expected: LiveControls, effect: TouchEffect) {
+        feedback.automatic(view, effect) {
+            val now = viewModel.uiState.value
+            guard.current === expected && now.isRunning && now.promptHold == null &&
+                !now.wasInterrupted && foreground() && granted()
+        }
+    }
+    fun activate(action: GuardAction) {
+        if (!foreground() || guard.current !== controls || !viewModel.uiState.value.isRunning) return
+        when (action) {
+            GuardAction.Enter -> if (granted()) {
+                viewModel.permissionChecked(checkNotNull(controls.run), true)
+                if (guard.enter(controls)) effect(guard.current, TouchEffect.Rise)
+            }
+            GuardAction.Unlock -> if (guard.unlock(controls)) {
+                focusEntry = true
+                effect(guard.current, TouchEffect.Fall)
+            }
+            GuardAction.Stop -> {
+                viewModel.stopRun(controls, timeout)
+                stoppedHere = guard.current
+            }
+        }
+    }
+    LaunchedEffect(controls, canEnter) {
+        if (focusEntry && canEnter && !controls.guarded) {
+            entryFocus.requestFocus()
+            focusEntry = false
+        }
+    }
+    val stoppedText = stringResource(R.string.guard_stopped)
+    LaunchedEffect(controls) {
+        if (controls.guarded || controls.result != null) headingFocus.requestFocus()
+        if (controls.result != null) focusEntry = false
+        if (viewModel.takeStopConfirmation(controls) && stoppedHere === controls && foreground()) {
+            feedback.stopped(view, stoppedText) { guard.current === controls && foreground() }
+        }
+    }
+    DisposableEffect(view, controls, ready) {
+        onDispose {
+            if (controls.result == GuardResult.Stopped) {
+                stoppedHere = null
+                feedback.endStop()
+            }
+        }
+    }
+
+    val actions = LiveActions(!controls.guarded && controls.result == null, permissionEpoch) {
+        guard.currentLive(controls) && foreground()
+    }
+    val settings = { if (actions.allowed()) { viewModel.leaveLive(); onOpenSettings() } }
+    val describe = onOpenDescribe?.let { open ->
+        { if (actions.allowed()) { viewModel.leaveLive(); open() } }
+    }
+    val toggle = {
+        if (actions.allowed()) {
+            if (controls.run != null) viewModel.stopRun(controls, timeout)
+            else if (controls.result != GuardResult.Revoked || granted()) viewModel.requestStart(controls)
+        }
+    }
+    val liveToggle = { if (actions.enabled) toggle() }
+    val liveSettings = { if (actions.enabled) settings() }
+    val liveDescribe = describe?.let { open -> { if (actions.enabled) open() } }
+    val replay = { if (actions.enabled && actions.allowed()) viewModel.replayLastGuidance() }
+    val overlay: (SceneOverlayMode) -> Unit = { if (actions.enabled && actions.allowed()) viewModel.setOverlayMode(it) }
+
+    Box(modifier.fillMaxSize().guardTail(guard)) {
+        LiveUnderlay(actions) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                if (canEnter) {
+                    GuardEntry(state.isScreenReaderActive, entryFocus) { activate(GuardAction.Enter) }
+                }
+                if (isLandscape) {
+                    ContentForLandscape(state, liveToggle, startButtonFocus, liveSettings, liveDescribe, replay, overlay)
+                } else {
+                    ContentForPortrait(state, liveToggle, startButtonFocus, liveSettings, liveDescribe, replay, overlay)
+                }
+            }
+        }
+        if (controls.guarded) {
+            GuardPanel(controls, state, ready, ::activate, headingFocus)
+        } else if (controls.result != null) {
+            GuardStandby(
+                checkNotNull(controls.result), state.isLoading, toggle, headingFocus,
+                startButtonFocus, settings, describe, cameraGranted,
+            )
+        }
+    }
+}
+
+internal class LiveActions(val enabled: Boolean, val permissionEpoch: Int = 0, val allowed: () -> Boolean)
+internal val LocalLiveActions = compositionLocalOf { LiveActions(true) { true } }
+
+@Composable
+internal fun LiveUnderlay(actions: LiveActions, content: @Composable () -> Unit) {
+    val blocked = !actions.enabled
+    val isolation = if (!blocked) Modifier else Modifier
+        .clearAndSetSemantics { hideFromAccessibility() }
+        .onPreviewKeyEvent { true }
+        .focusProperties { canFocus = false; onEnter = { cancelFocusChange() } }
+        .focusGroup()
+    Box(Modifier.fillMaxSize().then(isolation)) {
+        CompositionLocalProvider(LocalLiveActions provides actions, content = content)
+        // A sibling blocks hit testing even in margins the overlay itself doesn't handle.
+        if (blocked) Box(Modifier.matchParentSize().pointerInput(Unit) {
+            awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
+        })
     }
 }
 
@@ -227,8 +360,7 @@ private fun ContentForLandscape(
     Row(
         modifier = modifier
             .fillMaxSize()
-            .safeDrawingPadding()
-            .padding(SailensDimens.screenPadding),
+            .padding(horizontal = SailensDimens.screenPadding, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(SailensDimens.spaceXl),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -238,7 +370,10 @@ private fun ContentForLandscape(
                 .fillMaxHeight(),
             verticalArrangement = Arrangement.spacedBy(SailensDimens.spaceLg),
         ) {
-            PreviewPanel(state = state, maxPreviewHeight = 240.dp, contentScale = ContentScale.Fit)
+            PreviewPanel(
+                state = state, maxPreviewHeight = 240.dp, contentScale = ContentScale.Fit,
+                modifier = Modifier.weight(1f, fill = false),
+            )
             PrimaryStatusView(
                 state = state,
                 onReplay = onReplay,
@@ -256,6 +391,7 @@ private fun ContentForLandscape(
             verticalArrangement = Arrangement.spacedBy(SailensDimens.spaceLg),
         ) {
             HomeTopBar(
+                modifier = Modifier.weight(1f, fill = false),
                 isRunning = state.isRunning,
                 isSpeechEnabled = state.isSpeechEnabled,
                 speechEngineState = state.speechEngineState,
@@ -287,11 +423,11 @@ private fun ContentForPortrait(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .safeDrawingPadding()
             .padding(SailensDimens.screenPadding),
         verticalArrangement = Arrangement.spacedBy(SailensDimens.spaceLg),
     ) {
         HomeTopBar(
+            modifier = Modifier.weight(0.8f, fill = false),
             isRunning = state.isRunning,
             isSpeechEnabled = state.isSpeechEnabled,
             speechEngineState = state.speechEngineState,
@@ -303,7 +439,7 @@ private fun ContentForPortrait(
             state = state,
             maxPreviewHeight = 260.dp,
             contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
         )
         PrimaryStatusView(
             state = state,
@@ -356,7 +492,8 @@ private fun PreviewPanel(
 }
 
 @Composable
-private fun HomeTopBar(
+internal fun HomeTopBar(
+    modifier: Modifier,
     isRunning: Boolean,
     isSpeechEnabled: Boolean,
     speechEngineState: SpeechEngineState,
@@ -379,7 +516,7 @@ private fun HomeTopBar(
     )
 
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(SailensDimens.spaceXs),
     ) {
         Row(
@@ -399,6 +536,7 @@ private fun HomeTopBar(
             )
             if (onOpenDescribe != null) {
                 TextButton(
+                    enabled = LocalLiveActions.current.enabled,
                     onClick = onOpenDescribe,
                     modifier = Modifier.heightIn(min = SailensDimens.minTouchTargetCompact),
                 ) {
@@ -409,6 +547,7 @@ private fun HomeTopBar(
                 }
             }
             TextButton(
+                enabled = LocalLiveActions.current.enabled,
                 onClick = onOpenSettings,
                 modifier = Modifier.heightIn(min = SailensDimens.minTouchTargetCompact),
             ) {
@@ -458,23 +597,10 @@ private fun HeaderStatusText(
 }
 
 @Composable
-private fun PrimaryStatusView(
-    state: SceneAnalysisUiState,
-    onReplay: () -> Unit,
-    modifier: Modifier = Modifier,
-    isLandscape: Boolean = false,
-) {
+internal fun statusHeadline(headline: StatusTitle): String {
     val context = LocalContext.current
-    val canReplay = state.lastAnnouncedEvent != null
-    // 与语音播报共用同一个渲染器：卡片上的字和听到的话必须逐字一致，否则开/关 TalkBack
-    // 会得到两套措辞。
     val textResolver = remember(context) { SceneEventTextResolver(context) }
-    // 实时卡片与重播历史必须分开：冷却后的空帧不能让卡片闪退，但已经过期的旧风险也不能
-    // 因为还能重播就在屏幕上无限停留。
-    // Which sentence each line takes is decided by a pure function; here the words are only looked up.
-    val content = state.statusCardContent()
-
-    val title = when (val headline = content.title) {
+    return when (headline) {
         StatusTitle.Error -> stringResource(R.string.status_error_title)
         StatusTitle.Interrupted -> stringResource(R.string.status_interrupted_title)
         StatusTitle.SpeechUnavailable -> stringResource(R.string.status_speech_unavailable_title)
@@ -490,6 +616,19 @@ private fun PrimaryStatusView(
         is StatusTitle.Event -> textResolver.resolve(headline.event.toSceneEventText())
         StatusTitle.Clear -> stringResource(R.string.status_clear_title)
     }
+}
+
+@Composable
+internal fun PrimaryStatusView(
+    state: SceneAnalysisUiState,
+    onReplay: () -> Unit,
+    modifier: Modifier = Modifier,
+    isLandscape: Boolean = false,
+) {
+    val enabled = LocalLiveActions.current.enabled
+    val canReplay = state.lastAnnouncedEvent != null && enabled
+    val content = state.statusCardContent()
+    val title = statusHeadline(content.title)
     val detail = stringResource(
         when (content.detail) {
             StatusDetail.ERROR -> R.string.error_analysis_start_failed
@@ -539,7 +678,7 @@ private fun PrimaryStatusView(
     Surface(
         modifier = modifier.semantics(mergeDescendants = true) {
             contentDescription = spokenDescription
-            customActions = listOf(
+            if (enabled) customActions = listOf(
                 CustomAccessibilityAction(replayLabel) {
                     onReplay()
                     true
@@ -557,7 +696,7 @@ private fun PrimaryStatusView(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(SailensDimens.cardPadding)
+                .padding(horizontal = SailensDimens.cardPadding, vertical = 4.dp)
                 .verticalScroll(scrollState),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -631,7 +770,11 @@ private fun CaptureView(
             .background(Color.Black),
         contentAlignment = Alignment.Center,
     ) {
-        CameraViewWithPermission(modifier = Modifier.fillMaxSize(), contentScale = contentScale)
+        // Accompanist can retain its previous Granted snapshot after a system revocation.
+        // Recreate the permission requester only on a verified loss, never on guard changes.
+        key(LocalLiveActions.current.permissionEpoch) {
+            CameraViewWithPermission(modifier = Modifier.fillMaxSize(), contentScale = contentScale)
+        }
         AnalysisOverlayFrame(rotationDegrees = overlayRotationDegrees) {
             if (segMask != null) {
                 Image(
@@ -728,21 +871,23 @@ private fun ControlView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(SailensDimens.cardPadding)
+                .padding(horizontal = SailensDimens.cardPadding, vertical = 4.dp)
                 .verticalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(SailensDimens.spaceSm),
         ) {
+            val enabled = LocalLiveActions.current.enabled
             PrimaryActionButton(
                 text = stringResource(
                     if (state.isRunning) R.string.btn_stop_guidance else R.string.btn_start_guidance
                 ),
                 onClick = onToggleClick,
+                enabled = enabled,
                 loading = state.isLoading,
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(startButtonFocus)
                     // Closing the feedback dialog can return focus in touch mode too.
-                    .focusProperties { canFocus = !state.isLoading },
+                    .focusProperties { canFocus = !state.isLoading && enabled },
             )
 
             if (state.showDiagnostics) {
@@ -817,7 +962,7 @@ private fun HomePanelSectionTitle(
 }
 
 @Composable
-private fun OverlayModeChips(
+internal fun OverlayModeChips(
     modes: List<SceneOverlayMode>,
     selectedMode: SceneOverlayMode,
     onOverlayModeChange: (SceneOverlayMode) -> Unit,
@@ -825,6 +970,7 @@ private fun OverlayModeChips(
     Column(verticalArrangement = Arrangement.spacedBy(SailensDimens.spaceSm)) {
         modes.forEach { mode ->
             FilterChip(
+                enabled = LocalLiveActions.current.enabled,
                 selected = mode == selectedMode,
                 onClick = { onOverlayModeChange(mode) },
                 modifier = Modifier

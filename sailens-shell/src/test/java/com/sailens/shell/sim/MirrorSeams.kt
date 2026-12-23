@@ -33,6 +33,7 @@ internal interface SpeechDevice {
 
 /** `HapticManager`'s eight calls. */
 internal interface HapticDevice {
+    fun busy(): Boolean = false
     fun trigger(event: SceneEvent): Boolean
     fun triggerOrQueue(event: SceneEvent, onQueuedResult: (played: Boolean) -> Unit): NavigationClaim
     fun playOrReserve(haptic: GuidanceHaptic, speechPriority: Int, amplitude: Int, onPlayed: () -> Unit)

@@ -28,6 +28,11 @@ import com.sailens.shell.guidance.screen.GuidanceToggleAction
 import com.sailens.shell.guidance.screen.SceneAnalysisUiState
 import com.sailens.shell.guidance.screen.flowStarted
 import com.sailens.shell.guidance.screen.guidanceToggleAction
+import com.sailens.shell.guidance.screen.GuardResult
+import com.sailens.shell.guidance.screen.LiveControls
+import com.sailens.shell.guidance.screen.PracticeGate
+import com.sailens.shell.guidance.screen.PracticeOwner
+import com.sailens.shell.guidance.screen.TouchGuardSession
 import com.sailens.shell.guidance.screen.startRequested
 import com.sailens.shell.guidance.screen.stopped
 import com.sailens.shell.guidance.screen.toTrace
@@ -141,6 +146,9 @@ internal class ViewModelMirror(
     val viewModelScope = CoroutineScope(SupervisorJob() + context)
 
     // SceneAnalysisViewModel.kt:139
+    val guard = TouchGuardSession(clock)
+    val practiceGate = PracticeGate()
+    private val practice = PracticeOwner(practiceGate)
     private val runs = GuidanceRunSequencer(viewModelScope) { resetProcessors() }
     private var worldOwner: LocalWorldOwner? = null
     val localWorldReader get() = worldOwner?.reader
@@ -174,6 +182,7 @@ internal class ViewModelMirror(
                 record.ui("clear_interrupted")
             },
             markFailed = { message ->
+                guard.failed()
                 uiState.update {
                     it.copy(
                         isRunning = false,
@@ -346,7 +355,33 @@ internal class ViewModelMirror(
     )
 
     // SceneAnalysisViewModel.toggleAnalysis and handleGuidanceToggle (no capture gate is bound here).
+    private var pendingConfirmation: LiveControls? = null
+
+    internal fun stopRun(expected: LiveControls, doubleTapMs: Long) {
+        if (!uiState.value.isRunning || !guard.stop(expected, doubleTapMs)) return
+        // reset() drops reservations before cancel() clears the motor. Inspect both before either.
+        val confirm = expected.guarded && uiState.value.promptHold == null &&
+            !uiState.value.wasInterrupted && !haptics.busy()
+        stopSceneAnalysis()
+        if (confirm) pendingConfirmation = guard.current
+    }
+
+    internal fun takeStopConfirmation(expected: LiveControls): Boolean {
+        if (pendingConfirmation !== expected) return false
+        pendingConfirmation = null
+        return guard.current === expected && expected.result == GuardResult.Stopped &&
+            !uiState.value.isRunning && !uiState.value.isLoading
+    }
+
+    fun permissionChecked(run: Any, granted: Boolean) {
+        if (uiState.value.isRunning && guard.permission(run, granted)) stopSceneAnalysis()
+    }
+
     fun toggleAnalysis() {
+        if (!uiState.value.isRunning) {
+            if (!guard.canStart()) return
+            pendingConfirmation = null
+        }
         if (!uiState.value.isRunning && (_isStartFeedbackBlocked.value || safetyNotice.isShown.value)) return
         handleGuidanceToggle(confirmingSafetyNotice = false)
     }
@@ -364,6 +399,7 @@ internal class ViewModelMirror(
             GuidanceToggleAction.Stop -> stopSceneAnalysis()
             GuidanceToggleAction.Start -> {
                 if (confirmingSafetyNotice) safetyNotice.confirm()
+                practice.publish(PracticeGate.Phase.Starting)
                 uiState.startRequested { alerts.onStartRequested() }
                 startSceneAnalysis()
             }
@@ -442,11 +478,14 @@ internal class ViewModelMirror(
                 world?.run,
             ).onStart {
                 uiState.flowStarted { alerts.onFlowStarted() }
+                guard.started()
+                practice.publish(PracticeGate.Phase.Running)
                 logger.info(TAG, "Scene analysis started")
             }.catch { e ->
                 if (worldOwner === world) {
                     closeWorldOwner()
                     alerts.onFlowFailed(e)
+                    practice.cleaning(kotlin.coroutines.coroutineContext.job, PracticeGate.Phase.Failed)
                 }
             }.onCompletion {
                 world?.close()
@@ -510,19 +549,23 @@ internal class ViewModelMirror(
 
     // SceneAnalysisViewModel.kt:543-545
     fun acknowledgeInterruption() {
+        if (uiState.value.wasInterrupted) guard.returned()
         alerts.onLifecycleStart()
     }
 
     // SceneAnalysisViewModel.kt:573-586 (the overlay's render is not mirrored)
     private fun stopSceneAnalysis() {
+        if (guard.current.run != null) guard.leaveRun()
+        lateinit var reset: Job
         closeWorldOwner()
         stopStallWatch()
         guidanceOutput.stop {
-            observer.stopIssued(runs.stop())
+            reset = runs.stop().also(observer::stopIssued)
             latestSceneResult = null
         }
         uiState.stopped { alerts.onStopped() }
         alerts.endOfSession()
+        practice.cleaning(reset)
     }
 
     /**
@@ -538,7 +581,9 @@ internal class ViewModelMirror(
         stopStallWatch()
         guidanceOutput.reset()
         haptics.cancel()
+        guard.leaveRun()
         releaseSceneAnalysisResources()
+        practice.cleaning(checkNotNull(releaseJob), next = null)
         engineLease.close()
     }
 

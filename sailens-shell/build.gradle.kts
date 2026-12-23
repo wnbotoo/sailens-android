@@ -17,7 +17,16 @@ android {
         consumerProguardFiles("consumer-rules.pro")
     }
 
+    buildFeatures { buildConfig = true }
     buildTypes {
+        for ((name, property) in mapOf(
+            "GUARD_STOP_CONFIRMATION" to "guardStopConfirmation",
+            "GUARD_PAIRED_HAPTICS" to "guardPairedHaptics",
+        )) {
+            val enabled = providers.gradleProperty(property).orNull == "true"
+            getByName("debug").buildConfigField("boolean", name, enabled.toString())
+            getByName("release").buildConfigField("boolean", name, "false")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
@@ -31,6 +40,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     testOptions {
+        unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
             // SceneEventStringsTest reads the string files themselves: an edited string must re-run it.
             test.inputs.dir("src/main/res").withPathSensitivity(PathSensitivity.RELATIVE)
@@ -78,6 +88,10 @@ dependencies {
     implementation(project(":sailens-core"))
     implementation(project(":sailens-guidance"))
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.ui.test.junit4)
+    testImplementation(libs.androidx.ui.test.manifest)
     testImplementation(testFixtures(project(":sailens-guidance")))
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)

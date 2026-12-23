@@ -15,6 +15,9 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +58,8 @@ fun SettingsScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var practice by remember { mutableStateOf(false) }
+    if (practice) PracticeTouchGuard(state.feedbackSettings.speechEnabled) { practice = false }
 
     SailensScaffold(
         title = stringResource(R.string.title_settings),
@@ -105,6 +110,14 @@ fun SettingsScreen(
                     enabled = state.feedbackSettings.speechEnabled,
                     onRateChange = viewModel::setSpeechRate,
                     onPreview = viewModel::previewSpeechRate,
+                )
+            }
+
+            SettingsSection(title = stringResource(R.string.guard_name)) {
+                SettingRow(
+                    title = stringResource(R.string.guard_practice),
+                    supportingText = stringResource(R.string.guard_practice_note),
+                    onClick = { practice = true },
                 )
             }
 

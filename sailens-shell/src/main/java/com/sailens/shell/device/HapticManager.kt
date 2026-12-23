@@ -1,6 +1,11 @@
 package com.sailens.shell.device
 
 import android.content.Context
+import android.os.VibrationEffect.Composition.PRIMITIVE_QUICK_FALL
+import android.os.VibrationEffect.Composition.PRIMITIVE_QUICK_RISE
+import android.provider.Settings
+import android.view.HapticFeedbackConstants
+import android.view.View
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -34,6 +39,30 @@ class HapticManager(context: Context) {
     private val motorFree: Runnable = Runnable { motorWait.onDue() }
 
     internal fun hasVibrator(): Boolean = player.hasVibrator()
+
+    internal fun touchAvailable(view: View, paired: Boolean): Boolean = runCatching {
+        view.isHapticFeedbackEnabled && player.hasVibrator() &&
+            Settings.System.getInt(view.context.contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) != 0 &&
+            (!paired || player.areAllPrimitivesSupported(PRIMITIVE_QUICK_RISE, PRIMITIVE_QUICK_FALL))
+    }.getOrDefault(false)
+
+    internal fun busy(): Boolean = arbiter.busy()
+
+    internal fun touch(view: View, effect: TouchEffect, owner: Any? = null, eligible: () -> Boolean): Boolean =
+        arbiter.touch(owner) {
+            if (!eligible() || !view.isAttachedToWindow || !view.hasWindowFocus() ||
+                !view.isShown || !touchAvailable(view, effect != TouchEffect.Confirm)
+            ) return@touch false
+            runCatching {
+                when (effect) {
+                    TouchEffect.Rise -> player.playTouchPrimitive(PRIMITIVE_QUICK_RISE)
+                    TouchEffect.Fall -> player.playTouchPrimitive(PRIMITIVE_QUICK_FALL)
+                    TouchEffect.Confirm -> view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                }
+            }.getOrDefault(false)
+        }
+
+    internal fun endPractice(owner: Any) = arbiter.endPractice(owner, player::cancel)
 
     /**
      * Plays the rhythm for [event], unless a pattern of equal or higher priority is still playing.
@@ -189,6 +218,28 @@ enum class NavigationClaim { STARTED, QUEUED, REFUSED }
  * (at most one per priority level, and alarms), however often new rhythms are asked for.
  */
 internal class HapticArbiter(private val hasVibrator: () -> Boolean, private val clock: () -> Long) {
+    // A practice effect can be withdrawn only until another output takes the motor.
+    private var practiceOwner: Any? = null
+
+    @Synchronized
+    fun busy(): Boolean = reserved != null || queuedNavigation != null ||
+        (activePriority != null && clock() < activeUntilMs)
+
+    /** Never claims time, drains a queue, reschedules a wakeup or reports a delivery. */
+    @Synchronized
+    fun touch(owner: Any? = null, submit: () -> Boolean): Boolean {
+        if (busy() || !submit()) return false
+        practiceOwner = owner
+        return true
+    }
+
+    @Synchronized
+    fun endPractice(owner: Any, cancel: () -> Unit) {
+        if (practiceOwner !== owner) return
+        practiceOwner = null
+        if (!busy()) cancel()
+    }
+
     private var activePriority: Int? = null
     private var activeUntilMs: Long = 0L
     private var reserved: Reservation? = null
@@ -253,6 +304,7 @@ internal class HapticArbiter(private val hasVibrator: () -> Boolean, private val
     // A failed request neither delivers the prompt nor preempts the previous rhythm.
     private fun startNavigation(priority: Int, durationMs: Long, now: Long, start: () -> Boolean): Boolean {
         if (!start()) return false
+        practiceOwner = null
         activePriority = priority
         activeUntilMs = now + durationMs
         return true
@@ -260,6 +312,7 @@ internal class HapticArbiter(private val hasVibrator: () -> Boolean, private val
 
     @Synchronized
     fun claimUnconditionally(durationMs: Long) {
+        practiceOwner = null
         activePriority = Int.MAX_VALUE
         activeUntilMs = clock() + durationMs
     }
@@ -318,6 +371,7 @@ internal class HapticArbiter(private val hasVibrator: () -> Boolean, private val
     }
 
     private fun protect(now: Long, durationMs: Long) {
+        practiceOwner = null
         activePriority = Int.MAX_VALUE
         activeUntilMs = now + durationMs
     }
@@ -331,6 +385,7 @@ internal class HapticArbiter(private val hasVibrator: () -> Boolean, private val
     /** Guidance stopped: what waits goes, and nobody is told, as its cooldown is being cleared. */
     @Synchronized
     fun stop() {
+        practiceOwner = null
         reserved = null
         queuedNavigation = null
         clear()
@@ -349,3 +404,5 @@ internal class HapticArbiter(private val hasVibrator: () -> Boolean, private val
         return true
     }
 }
+
+internal enum class TouchEffect { Rise, Fall, Confirm }
