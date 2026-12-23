@@ -3,6 +3,7 @@ package com.sailens.output
 import android.content.Context
 import android.media.AudioAttributes
 import android.os.Build
+import android.os.CombinedVibration
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -20,6 +21,29 @@ public class HapticPlayer(context: Context) {
 
     private val vibratorManager = context.getSystemService(VibratorManager::class.java)
     private val vibrator: Vibrator? get() = vibratorManager?.defaultVibrator
+
+    /** The default vibrator represents all the motors addressed by a parallel combined effect. */
+    public fun areAllPrimitivesSupported(vararg primitiveIds: Int): Boolean {
+        val device = vibrator ?: return false
+        return device.hasVibrator() && primitiveIds.all { device.areAllPrimitivesSupported(it) }
+    }
+
+    /** True means the platform call returned normally, not that the user felt it. */
+    public fun playTouchPrimitive(primitiveId: Int): Boolean {
+        val manager = vibratorManager ?: return false
+        val device = manager.defaultVibrator
+        if (!device.hasVibrator() || !device.areAllPrimitivesSupported(primitiveId)) return false
+        val effect = VibrationEffect.startComposition().addPrimitive(primitiveId).compose()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            device.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH))
+        } else {
+            manager.vibrate(
+                CombinedVibration.createParallel(effect),
+                VibrationAttributes.Builder().setUsage(VibrationAttributes.USAGE_TOUCH).build(),
+            )
+        }
+        return true
+    }
 
     /** Whether the default vibrator can play rhythms, including motors without amplitude control. */
     public fun hasVibrator(): Boolean = vibrator?.hasVibrator() == true
