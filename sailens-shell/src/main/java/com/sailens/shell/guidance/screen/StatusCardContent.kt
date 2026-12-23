@@ -143,10 +143,10 @@ internal fun statusCardContent(
  * user gets nothing, second only to the analysis itself failing. With a screen reader the own engine is not started at
  * all, which is no fault.
  */
-internal fun SceneAnalysisUiState.statusCardContent(): StatusCardContent = statusCardContent(
+internal fun SceneAnalysisUiState.statusCardContent(separateVoice: Boolean = false): StatusCardContent = statusCardContent(
     errorShown = errorMessage != null,
     interrupted = wasInterrupted,
-    speechBroken = isRunning && isSpeechEnabled && !isScreenReaderActive && speechEngineState == SpeechEngineState.UNAVAILABLE,
+    speechBroken = !separateVoice && isRunning && isSpeechEnabled && !isScreenReaderActive && speechEngineState == SpeechEngineState.UNAVAILABLE,
     loading = isLoading,
     running = isRunning,
     safety = safetyState,

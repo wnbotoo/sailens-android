@@ -52,6 +52,7 @@ import com.sailens.shell.safetynotice.SafetyNoticeStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.job
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -80,6 +81,8 @@ private const val TAG = "SceneAnalysisViewModel"
  * (Nav3 back stack + the debug-only `TraceReplayViewModel`).
  */
 class SceneAnalysisViewModel(
+    internal val guardFeedback: GuardFeedback,
+    private val cameraGranted: () -> Boolean,
     private val frameSource: FrameSource,
     private val startSceneAnalysisUseCase: StartSceneAnalysisUseCase,
     private val stopSceneAnalysisUseCase: StopSceneAnalysisUseCase,
@@ -145,6 +148,9 @@ class SceneAnalysisViewModel(
     internal val isStartFeedbackBlocked: StateFlow<Boolean> = _isStartFeedbackBlocked.asStateFlow()
 
     /** The processors are reset only after a stopped run's last frame is done; see [GuidanceRunSequencer]. */
+    internal val guard = TouchGuardSession(clock)
+    private val practice = PracticeOwner(guardFeedback.gate)
+    private var pendingConfirmation: LiveControls? = null
     private val runs = GuidanceRunSequencer(viewModelScope) { stopSceneAnalysisUseCase() }
     private var worldOwner: LocalWorldOwner? = null
     val localWorldReader: LocalWorldReader? get() = worldOwner?.reader
@@ -172,6 +178,7 @@ class SceneAnalysisViewModel(
         markInterrupted = { _uiState.update { it.copy(wasInterrupted = true) } },
         clearInterrupted = { _uiState.update { it.copy(wasInterrupted = false) } },
         markFailed = { message ->
+            guard.failed()
             _uiState.update {
                 it.copy(
                     isRunning = false,
@@ -331,6 +338,7 @@ class SceneAnalysisViewModel(
         if (active == wasActive) return
 
         if (active) {
+            guardFeedback.silence()
             // 让位给屏幕阅读器，并把自带引擎彻底停掉（含归还音频焦点）。
             speechManager.stop()
         } else if (_uiState.value.isSpeechEnabled) {
@@ -355,7 +363,44 @@ class SceneAnalysisViewModel(
         speechReady = speechManager.isReady,
     )
 
+    internal fun requestStart(expected: LiveControls) {
+        if (guard.currentLive(expected) && expected.run == null && !_uiState.value.isRunning &&
+            !_uiState.value.isLoading
+        ) toggleAnalysis()
+    }
+
+    internal fun permissionChecked(run: Any, granted: Boolean) {
+        if (_uiState.value.isRunning && guard.permission(run, granted)) stopSceneAnalysis()
+    }
+
+    internal fun stopRun(expected: LiveControls, doubleTapMs: Long) {
+        if (!_uiState.value.isRunning || !guard.stop(expected, doubleTapMs)) return
+        // reset() drops reservations before cancel() clears the motor. Inspect both before either.
+        val confirm = expected.guarded && _uiState.value.promptHold == null &&
+            !_uiState.value.wasInterrupted && !hapticManager.busy()
+        stopSceneAnalysis()
+        if (confirm) pendingConfirmation = guard.current
+    }
+
+    internal fun takeStopConfirmation(expected: LiveControls): Boolean {
+        if (pendingConfirmation !== expected) return false
+        pendingConfirmation = null
+        return guard.current === expected && expected.result == GuardResult.Stopped &&
+            !_uiState.value.isRunning && !_uiState.value.isLoading
+    }
+
+    internal fun leaveLive() {
+        pendingConfirmation = null
+        guardFeedback.endStop()
+        guard.leave()
+    }
+
     fun toggleAnalysis() {
+        if (!_uiState.value.isRunning) {
+            if (!guard.canStart(cameraGranted)) return
+            pendingConfirmation = null
+            guardFeedback.endStop()
+        }
         if (!_uiState.value.isRunning && (_isStartFeedbackBlocked.value || safetyNotice.isShown.value)) return
         handleGuidanceToggle(confirmingSafetyNotice = false)
     }
@@ -373,6 +418,7 @@ class SceneAnalysisViewModel(
             GuidanceToggleAction.Stop -> stopSceneAnalysis()
             GuidanceToggleAction.Start -> {
                 if (confirmingSafetyNotice) safetyNotice.confirm()
+                practice.publish(PracticeGate.Phase.Starting)
                 _uiState.startRequested { alerts.onStartRequested() }
                 startSceneAnalysis()
             }
@@ -388,6 +434,10 @@ class SceneAnalysisViewModel(
      */
     fun confirmSafetyNotice() {
         if (safetyNotice.isShown.value && !_uiState.value.isRunning) {
+            if (!guard.canStart(cameraGranted)) {
+                safetyNotice.dismiss()
+                return
+            }
             handleGuidanceToggle(confirmingSafetyNotice = true)
         }
     }
@@ -423,6 +473,7 @@ class SceneAnalysisViewModel(
         speechManager.setSpeechRate(settings.speechRate)
 
         if (!settings.speechEnabled && previous.isSpeechEnabled) {
+            guardFeedback.silence()
             speechManager.stop()
         } else if (settings.speechEnabled && !previous.isSpeechEnabled) {
             initializeSpeech()
@@ -502,11 +553,14 @@ class SceneAnalysisViewModel(
                 localWorldRun = owner.run,
             ).onStart {
                 _uiState.flowStarted { alerts.onFlowStarted() }
+                guard.started()
+                practice.publish(PracticeGate.Phase.Running)
                 logger.info(TAG, "Scene analysis started")
             }.catch { e ->
                 if (worldOwner === owner) {
                     closeWorldOwner()
                     alerts.onFlowFailed(e)
+                    practice.cleaning(kotlin.coroutines.coroutineContext.job, PracticeGate.Phase.Failed)
                 }
             }.onCompletion {
                 owner.close()
@@ -589,6 +643,7 @@ class SceneAnalysisViewModel(
 
     /** Back in the foreground; see [GuidanceSystemAlerts.onLifecycleStart]. */
     fun acknowledgeInterruption() {
+        if (_uiState.value.wasInterrupted) guard.returned()
         alerts.onLifecycleStart()
     }
 
@@ -620,19 +675,21 @@ class SceneAnalysisViewModel(
     }
 
     private fun stopSceneAnalysis() {
+        if (guard.current.run != null) guard.leaveRun()
+        lateinit var reset: Job
         closeWorldOwner()
         stopStallWatch()
         // Stopped on purpose: no recovery is said for what was still faulty.
         guidanceOutput.stop {
-            runs.stop()
+            reset = runs.stop()
             overlayRenderRequestId++
             overlayRenderJob?.cancel()
             overlayRenderJob = null
             latestSceneResult = null
         }
         _uiState.stopped { alerts.onStopped() }
-        // After the stop is in the UI state: the session's time is logged last.
         alerts.endOfSession()
+        practice.cleaning(reset, runs = runs)
     }
 
     override fun onCleared() {
@@ -644,7 +701,9 @@ class SceneAnalysisViewModel(
         overlayRenderJob?.cancel()
         overlayRenderJob = null
         hapticManager.cancel()
+        guard.leaveRun()
         releaseSceneAnalysisResources()
+        practice.cleaning(checkNotNull(releaseJob), next = null, runs = runs)
         // The engine is shared with the Describe screen. Give back this screen's claim; the owner
         // stops and releases it once nobody holds one, and not while another screen still speaks.
         engineLease.close()

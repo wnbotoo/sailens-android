@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.media.AudioAttributes
 import android.os.VibrationAttributes
+import android.os.VibrationEffect.Composition.PRIMITIVE_QUICK_FALL
+import android.os.VibrationEffect.Composition.PRIMITIVE_QUICK_RISE
 import android.os.VibratorManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -79,6 +81,31 @@ class HapticPlayerTest {
     fun backgroundVibrationUsesLegacyAccessibilityAudioAttributes() {
         assertTrue(player.playBackgroundAlert(timings, 128))
         assertLegacyAccessibilityRequest()
+    }
+
+    @Test
+    @Config(sdk = [31, 32, 33, 37])
+    fun touchRequiresTheRequestedPrimitiveOnTheMotor() {
+        motor.setSupportedPrimitives(listOf(PRIMITIVE_QUICK_RISE))
+        assertFalse(player.areAllPrimitivesSupported(PRIMITIVE_QUICK_RISE, PRIMITIVE_QUICK_FALL))
+        assertNull(player.prepareTouchPrimitive(PRIMITIVE_QUICK_FALL))
+        assertNull(player.prepareTouchPrimitive(PRIMITIVE_QUICK_RISE, PRIMITIVE_QUICK_FALL))
+        motor.setHasVibrator(false)
+        assertNull(player.prepareTouchPrimitive(PRIMITIVE_QUICK_RISE))
+        assertNull(motor.vibrationAttributesFromLastVibration)
+    }
+
+    @Test
+    @Config(sdk = [31, 32, 33, 37])
+    fun supportedTouchUsesThePlatformSubmissionForThisSdk() {
+        motor.setSupportedPrimitives(listOf(PRIMITIVE_QUICK_RISE, PRIMITIVE_QUICK_FALL))
+        assertTrue(player.areAllPrimitivesSupported(PRIMITIVE_QUICK_RISE, PRIMITIVE_QUICK_FALL))
+        val submit = checkNotNull(player.prepareTouchPrimitive(PRIMITIVE_QUICK_RISE))
+        assertNull(motor.vibrationAttributesFromLastVibration)
+        submit()
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            assertEquals(VibrationAttributes.USAGE_TOUCH, lastRequest().usage)
+        }
     }
 
     private fun lastRequest(): VibrationAttributes = motor.vibrationAttributesFromLastVibration as VibrationAttributes

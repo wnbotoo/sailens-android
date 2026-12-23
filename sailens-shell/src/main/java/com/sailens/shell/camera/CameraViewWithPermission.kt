@@ -2,6 +2,10 @@ package com.sailens.shell.camera
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -22,13 +26,18 @@ import com.sailens.shell.design.components.RationaleState
 fun CameraViewWithPermission(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
+    recovering: Boolean = false,
 ) {
     val permissionState = rememberCameraPermissionState()
+    var replied by remember(permissionState, recovering) { mutableStateOf(false) }
 
     when {
         permissionState.isGranted -> {
             CameraPreview(modifier = modifier, contentScale = contentScale)
         }
+
+        // A dismissed rationale must leave the recovery screen and its Settings action reachable.
+        recovering && replied -> Unit
 
         permissionState.shouldShowRationale -> {
             PermissionRationaleDialog(
@@ -36,6 +45,7 @@ fun CameraViewWithPermission(
                     title = stringResource(R.string.permission_camera_title),
                     rationale = stringResource(R.string.permission_camera_rationale),
                     onRationaleReply = { proceed ->
+                        if (recovering) replied = true
                         if (proceed) {
                             permissionState.request()
                         }

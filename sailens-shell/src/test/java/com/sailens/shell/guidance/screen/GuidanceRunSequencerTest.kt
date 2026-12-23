@@ -56,6 +56,24 @@ class GuidanceRunSequencerTest {
     }
 
     @Test
+    fun `cancelling release cannot open practice while an earlier frame is deciding`() = runBlocking {
+        val gate = PracticeGate()
+        val old = PracticeOwner(gate)
+        old.publish(PracticeGate.Phase.Running)
+        PracticeOwner(gate)
+        val frame = runs.start(blockingFrame)
+        inFrame.await()
+        val release = runs.stop(on = otherScope)
+        old.cleaning(release, next = null, runs = runs)
+        release.cancel()
+        release.join()
+        assertEquals(false, gate.available.value)
+        finishFrame.countDown()
+        frame.join()
+        assertEquals(true, gate.maySpeak)
+    }
+
+    @Test
     fun `a new run starts only after the pending reset`() = runBlocking {
         finishReset = CountDownLatch(1)
         runs.start(blockingFrame)

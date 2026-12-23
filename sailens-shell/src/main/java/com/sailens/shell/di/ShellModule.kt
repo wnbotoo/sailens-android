@@ -1,5 +1,7 @@
 package com.sailens.shell.di
 
+import android.content.pm.PackageManager
+import com.sailens.camera.Permission
 import com.sailens.shell.guidance.settings.PhoneGeometryStore
 import com.sailens.core.log.LogService
 import com.sailens.guidance.config.AnalysisConfig
@@ -24,6 +26,7 @@ import com.sailens.shell.describe.DescribeViewModel
 import com.sailens.shell.describe.DescribeVoice
 import com.sailens.shell.describe.SceneDescriptionCoordinator
 import com.sailens.shell.describe.SpeechManagerDescribeVoice
+import com.sailens.shell.guidance.screen.GuardFeedback
 import com.sailens.shell.guidance.screen.SceneAnalysisViewModel
 import com.sailens.shell.guidance.settings.GuidanceSettingsStore
 import com.sailens.shell.guidance.settings.PerceptionSettingsStore
@@ -51,6 +54,7 @@ val shellModule = module {
     // rather than a shared contract (architecture.md §6.7). The interface lives in sailens-core.
     single<LogService> { FileLogService(androidContext()) }
     single { HapticManager(androidContext()) }
+    single { GuardFeedback(get(), get(), get(), get()) { get<SceneDescriptionCoordinator>().holdsTheFloor } }
     single { SceneEventTextResolver(androidContext()) }
     single { SpeechManager(androidContext(), get()) }
     single { GuidanceAnnouncements(textResolver = get()) }
@@ -120,7 +124,10 @@ val shellModule = module {
     }
 
     viewModel {
+        val app = androidContext()
         SceneAnalysisViewModel(
+            guardFeedback = get(),
+            cameraGranted = { app.checkSelfPermission(Permission.CAMERA) == PackageManager.PERMISSION_GRANTED },
             frameSource = get(),
             startSceneAnalysisUseCase = get(),
             stopSceneAnalysisUseCase = get(),

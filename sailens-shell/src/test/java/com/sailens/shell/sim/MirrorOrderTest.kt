@@ -166,6 +166,7 @@ class MirrorOrderTest {
         resultSeams: MirrorSeams = seams,
         elapsedRealtimeNanos: () -> Long = { now * 1_000_000L },
         hasVibrator: () -> Boolean = { true },
+        cameraGranted: () -> Boolean = { true },
     ) {
         mirror = ViewModelMirror(
             frames = { emptyFlow() },
@@ -215,6 +216,7 @@ class MirrorOrderTest {
             seams = resultSeams,
             safetyNoticeStore = safetyNoticeStore,
             hasVibrator = hasVibrator,
+            cameraGranted = cameraGranted,
             elapsedRealtimeNanos = elapsedRealtimeNanos,
         )
     }
@@ -573,6 +575,110 @@ class MirrorOrderTest {
         assertEquals(listOf("alerts.onLifecycleStop interrupted"), taken()) // :537
         mirror.acknowledgeInterruption()
         assertEquals(listOf("alerts.onLifecycleStart"), taken()) // :542
+    }
+
+    @Test
+    fun `guard changes never request a run and the live stop path resets exactly once`() {
+        started()
+        val guard = mirror.guard
+        val run = checkNotNull(guard.current.run)
+        mirror.permissionChecked(run, true)
+        assertTrue(guard.enter(guard.current))
+        val first = guard.current
+        assertTrue(guard.unlock(first))
+        assertTrue(guard.enter(guard.current))
+        mirror.stopRun(first, 300)
+        assertEquals(emptyList<String>(), taken())
+        val second = guard.current
+        mirror.stopRun(second, 300)
+        val ended = guard.current
+        mirror.stopRun(second, 300)
+        mirror.toggleAnalysis()
+        assertEquals(
+            listOf("alerts.onStallWatchStopped", "output.stop", "runs.stop", "output.stop: speech and motor",
+                "alerts.onStopped running=true scope=active", "alerts.endOfSession"),
+            taken(),
+        )
+        assertFalse(mirror.practiceGate.available.value)
+        assertEquals(listOf("reset"), drained())
+        assertTrue(mirror.practiceGate.available.value)
+        assertTrue(mirror.takeStopConfirmation(ended))
+        assertFalse(mirror.takeStopConfirmation(ended))
+        advanceTo(now + 301)
+        mirror.toggleAnalysis()
+        drained()
+        mirror.stopRun(second, 300)
+        mirror.permissionChecked(run, false)
+        assertTrue(ui.isRunning)
+        assertEquals(emptyList<String>(), taken())
+    }
+
+    @Test
+    fun `a later start discards an unclaimed stop receipt`() {
+        started()
+        val guard = mirror.guard
+        mirror.permissionChecked(checkNotNull(guard.current.run), true)
+        assertTrue(guard.enter(guard.current))
+        mirror.stopRun(guard.current, 300)
+        val ended = guard.current
+        drained()
+        advanceTo(now + 301)
+        mirror.toggleAnalysis()
+        assertFalse(mirror.takeStopConfirmation(ended))
+        drained()
+        assertTrue(ui.isRunning)
+    }
+
+    @Test
+    fun `revocation stops only the granted run once`() {
+        started()
+        val run = checkNotNull(mirror.guard.current.run)
+        mirror.permissionChecked(run, false)
+        assertTrue(ui.isRunning)
+        mirror.permissionChecked(run, true)
+        mirror.permissionChecked(run, false)
+        mirror.permissionChecked(run, false)
+        assertEquals(1, drained().count { it == "reset" })
+        assertFalse(ui.isRunning)
+    }
+
+    @Test
+    fun `revocation survives leaving Live and permission is checked again before confirming a restart`() {
+        var granted = true
+        val store = NoticeStore().apply { confirmed = SAFETY_NOTICE_VERSION }
+        build(safetyNoticeStore = store, cameraGranted = { granted })
+        drained()
+        mirror.toggleAnalysis()
+        drained()
+        val run = checkNotNull(mirror.guard.current.run)
+        mirror.permissionChecked(run, true)
+        assertTrue(mirror.guard.enter(mirror.guard.current))
+        granted = false
+        mirror.permissionChecked(run, false)
+        assertEquals(1, drained().count { it == "reset" })
+        mirror.guard.leave()
+        mirror.toggleAnalysis()
+        assertTrue(drained().isEmpty())
+        assertFalse(ui.isRunning)
+
+        store.confirmed = null
+        granted = true
+        mirror.toggleAnalysis()
+        assertTrue(mirror.isSafetyNoticeShown.value)
+        granted = false
+        mirror.confirmSafetyNotice()
+        assertFalse(mirror.isSafetyNoticeShown.value)
+        assertNull(store.confirmed)
+        assertTrue(drained().isEmpty())
+        granted = true
+        assertFalse(ui.isRunning)
+        mirror.toggleAnalysis()
+        mirror.confirmSafetyNotice()
+        assertEquals(1, drained().count { it == "analysis" })
+        assertTrue(ui.isRunning)
+        granted = false
+        mirror.toggleAnalysis()
+        assertEquals(1, drained().count { it == "reset" })
     }
 
     @Test

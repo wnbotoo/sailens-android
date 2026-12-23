@@ -3,6 +3,7 @@ package com.sailens.output
 import android.content.Context
 import android.media.AudioAttributes
 import android.os.Build
+import android.os.CombinedVibration
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -20,6 +21,29 @@ public class HapticPlayer(context: Context) {
 
     private val vibratorManager = context.getSystemService(VibratorManager::class.java)
     private val vibrator: Vibrator? get() = vibratorManager?.defaultVibrator
+
+    /** The default vibrator represents all the motors addressed by a parallel combined effect. */
+    public fun areAllPrimitivesSupported(vararg primitiveIds: Int): Boolean {
+        val device = vibrator ?: return false
+        return device.hasVibrator() && primitiveIds.all { device.areAllPrimitivesSupported(it) }
+    }
+
+    /** Resolve the device and build the effect before atomic submission. Invoke immediately or discard. */
+    public fun prepareTouchPrimitive(primitiveId: Int, vararg alsoRequired: Int): (() -> Unit)? {
+        val manager = vibratorManager ?: return null
+        val device = manager.defaultVibrator
+        if (!device.hasVibrator() || !device.areAllPrimitivesSupported(primitiveId) ||
+            alsoRequired.any { !device.areAllPrimitivesSupported(it) }
+        ) return null
+        val effect = VibrationEffect.startComposition().addPrimitive(primitiveId).compose()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val attributes = VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH)
+            return { device.vibrate(effect, attributes) }
+        }
+        val combined = CombinedVibration.createParallel(effect)
+        val attributes = VibrationAttributes.Builder().setUsage(VibrationAttributes.USAGE_TOUCH).build()
+        return { manager.vibrate(combined, attributes) }
+    }
 
     /** Whether the default vibrator can play rhythms, including motors without amplitude control. */
     public fun hasVibrator(): Boolean = vibrator?.hasVibrator() == true

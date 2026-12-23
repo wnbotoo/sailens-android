@@ -57,9 +57,9 @@ class SimulatorMirrorPinTest {
 
         val PINS = mapOf(
             Pin("SceneAnalysisViewModel.kt") { file("$SOURCES/guidance/screen/SceneAnalysisViewModel.kt") } to
-                "5a7480f30684ae1770ace6e1f2a01bb5295a5fc0afa10626ada9de498bcfb805",
+                "8598b501c0b8b7e64cfaccffffcea016d48e60c44c3cf18fae202c83a1db0c05",
             Pin("HapticManager.kt") { file("$SOURCES/device/HapticManager.kt") } to
-                "6623bb8607eb6cf151032f58a4e6f81f3510c778175f3adf23e47014df927147",
+                "8a9eafa624753d4543fd06ccac9526896c0911b593ee3e5437a943406d508ffb",
             Pin("GuidanceAnnouncements.kt") { file("$SOURCES/device/GuidanceAnnouncements.kt") } to
                 "649e61b00cda9b5d66ac6622b3a780d1792e8a87416104b60fc50d7ac3fe8cef",
             Pin("ShellModule.kt, SharedEngineOwner(…)") { call(file("$SOURCES/di/ShellModule.kt"), "SharedEngineOwner(") } to
