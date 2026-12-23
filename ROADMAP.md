@@ -4,22 +4,32 @@
 
 ## English
 
-Sailens v1.0.1 is the first stable release of the official Android app. The first post-release improvements focus on helping people tell when Guidance is working and when they need to stop and check. We are prioritizing improvements to the guidance pipeline shared by supported devices. Work that needs additional models, hardware, or on-device evidence has its own prerequisites. Testing and user feedback will guide updates. The release notes record what has shipped. [Release notes and downloads](https://github.com/wnbotoo/sailens-app/releases/tag/v1.0.1)
+[Sailens v1.0.1](https://github.com/wnbotoo/sailens-app/releases/tag/v1.0.1) was the first stable Android release. The platform changes below came after that release. The official app integrates a specific platform revision. See the [app release notes](https://github.com/wnbotoo/sailens-app/releases) for what each version includes.
 
-### Next · Guidance reliability and warning timing
+Guidance provides limited, experimental audio and vibration cues. Silence does not mean the way ahead is clear.
 
-- **Camera frame freshness.** Start with stale frames whose timebase can be verified. Test when alerts pause and when fresh images allow recovery. Collect separate evidence for repeated images. [#88](https://github.com/wnbotoo/sailens-android/issues/88)
-- **Check feedback before starting.** Start with the case where speech is off and the device has no usable vibration. Validate audio routing during a session separately. [#84](https://github.com/wnbotoo/sailens-android/issues/84)
-- **Wording for urgent and nearby obstacles.** Check whether shorter phrases convey the crucial information sooner and keep direction clear. Evaluate earlier confirmation of obstacles in the walking corridor separately. [#87](https://github.com/wnbotoo/sailens-android/issues/87)
-- **Performance baseline for long sessions.** Measure frame freshness, warning timing, tail latency, and thermal load on the existing pipeline during this work. Decide whether to change analysis cadence once those measurements are available. [#85](https://github.com/wnbotoo/sailens-android/issues/85)
+### Implemented on the platform · Guidance
 
-### Following · Outdoor touch protection
+- **Stale camera frames.** When capture time can be verified, frames over 500 ms old pause ordinary prompts. Prompts resume only after a series of fresh, usable results. [#88](https://github.com/wnbotoo/sailens-android/issues/88)
+- **Feedback at startup.** If Voice alerts are off and the device cannot vibrate, Guidance blocks the start and offers to open Settings. Turn on Voice alerts, return and try again. [#84](https://github.com/wnbotoo/sailens-android/issues/84)
+- **Urgent and nearby obstacles.** Shorter English and Chinese prompts retain direction information. Built-in speech uses a higher minimum rate for these prompts. Screen readers use the same wording at their own rate. [#87](https://github.com/wnbotoo/sailens-android/issues/87)
+- **Vibration delivery.** When a device has no vibrator, a vibration request no longer counts as delivered. If no other channel accepts the alert, it remains eligible for another attempt. [#93](https://github.com/wnbotoo/sailens-android/issues/93)
+- **Optional touch guard.** With the guard on, hold the lower part of the screen to stop Guidance directly. Hold the upper part or use Back to turn off the guard and continue Guidance. TalkBack users can activate either action without a long press. Practice is available in Settings while Guidance is stopped. [#86](https://github.com/wnbotoo/sailens-android/issues/86)
 
-- **Optional touch guard.** Verify accidental-touch protection, TalkBack access, immediate stopping, and interruption alerts first. Validate hardware-key shortcuts separately. [#86](https://github.com/wnbotoo/sailens-android/issues/86)
+### Next · On-device checks
 
-### Later validation · Perception and feedback
+- **Touch guard.** Test accidental touches, direct stopping, and TalkBack focus and speech in English and Chinese. Check interruptions and manual restart after camera permission is restored. Hardware shortcuts are a separate follow-up. [#86](https://github.com/wnbotoo/sailens-android/issues/86)
+- **Warning timing and clarity.** Check how soon listeners understand the warning and its direction. Test earlier obstacle confirmation separately, measuring warning lead time and false alerts from objects to the side. [#87](https://github.com/wnbotoo/sailens-android/issues/87)
+- **Frozen images and audio loss.** Compare a frozen feed with still or low-texture scenes and test recovery. When a headset disconnects, check whether alerts switch to the speaker or become inaudible. [#88](https://github.com/wnbotoo/sailens-android/issues/88) · [#84](https://github.com/wnbotoo/sailens-android/issues/84)
 
-- **Frozen images, loss of audio, and earlier obstacle confirmation.** Collect stationary, low-texture, repeated-image, and recovery cases. Distinguish normal headset fallback from loss of audible feedback. Measure actual warning lead time and false alerts to the side when testing earlier obstacle confirmation. [#88](https://github.com/wnbotoo/sailens-android/issues/88) · [#84](https://github.com/wnbotoo/sailens-android/issues/84) · [#87](https://github.com/wnbotoo/sailens-android/issues/87)
+### Performance findings and open questions
+
+- **Long sessions.** In two 15-minute Galaxy S22 runs, reducing input conversions did not improve the decision rate in the final five minutes. We are keeping the current analysis cadence. Occasional delays in the local world model still need investigation before spatial features use its output. [#85](https://github.com/wnbotoo/sailens-android/issues/85)
+- **Speech latency.** On one OnePlus device, the first phrase took longer to become audible than a repeat. Speech changes are on hold until testing shows a benefit for new prompts. [#93](https://github.com/wnbotoo/sailens-android/issues/93)
+
+### Awaiting review · Japanese localization
+
+Japanese interface text, Guidance prompts and TalkBack feedback need review by fluent speakers and on-device listening tests. Japanese scene descriptions have separate requirements. [#98](https://github.com/wnbotoo/sailens-android/issues/98)
 
 ### Later · Local navigation foundations
 
@@ -59,22 +69,32 @@ Monocular depth research, supplemental alerts while walking, formal acceptance t
 
 ## 中文
 
-Sailens 已发布首个正式版 v1.0.1。首发后的维护重点是让用户更容易知道导航辅助什么时候在工作、什么时候需要停下来确认。优先改进当前支持机型共用的导航链。需要额外模型、硬件或真机证据的项目按各自条件排期。计划随实测和用户反馈更新，发布状态以正式发版说明为准。 [下载与发版说明](https://github.com/wnbotoo/sailens-app/releases/tag/v1.0.1)
+[Sailens v1.0.1](https://github.com/wnbotoo/sailens-app/releases/tag/v1.0.1) 是首个 Android 正式版。以下平台改进均在该版本发布后合入。官方应用按指定的平台版本集成，各版本已包含的功能见[发版说明](https://github.com/wnbotoo/sailens-app/releases)。
 
-### 近期 · Guidance 可靠性和提示时效
+导航辅助（Guidance）提供有限的实验性声音和振动提示。没有提示不代表前方安全。
 
-- **相机帧新鲜度。** 先处理时间基准可确认的过期帧，验证提示暂停和新鲜画面恢复。持续重复画面另做取证。 [#88](https://github.com/wnbotoo/sailens-android/issues/88)
-- **启动前的反馈检查。** 先覆盖语音关闭且设备没有可用振动的情况，并给出明确反馈。运行中的音频路由另行验证。 [#84](https://github.com/wnbotoo/sailens-android/issues/84)
-- **紧急和近处提示的措辞。** 先评估短句能否让用户更早听到关键信息，并核对方向是否仍清楚。走廊内目标的提前确认单独评估。 [#87](https://github.com/wnbotoo/sailens-android/issues/87)
-- **长时间运行的性能基线。** 同期测量现有主链路的画面新鲜度、提示时效、尾延迟和热负载。拿到基线后再决定是否调整分析帧率。 [#85](https://github.com/wnbotoo/sailens-android/issues/85)
+### 平台已实现 · 导航辅助
 
-### 随后 · 户外防误触
+- **相机画面过期。** 当捕获时间可核实时，画面超过 500 毫秒就暂停普通提示。收到多次新鲜且可用的分析结果后才恢复。 [#88](https://github.com/wnbotoo/sailens-android/issues/88)
+- **启动前检查反馈。** 如果“语音提醒”已关闭且设备无法振动，应用会拦截启动，并提供“打开设置”入口。打开语音提醒后，需返回手动重试。 [#84](https://github.com/wnbotoo/sailens-android/issues/84)
+- **紧急和近处障碍。** 中英文提示已缩短并保留方向信息。内置语音提高了这类提示的最低语速，读屏软件按自己的语速朗读相同文案。 [#87](https://github.com/wnbotoo/sailens-android/issues/87)
+- **振动送达。** 设备没有振动器时，应用不再将振动请求误记为已送达。如果其他通道也未接收提示，冷却机制不会阻止再次尝试。 [#93](https://github.com/wnbotoo/sailens-android/issues/93)
+- **可选的触控保护。** 开启保护后，按住屏幕下方可直接停止辅助。按住上方或使用返回可解除保护，辅助继续运行。TalkBack 用户可以直接激活这两项操作，无需长按。辅助停止时可在设置中练习。 [#86](https://github.com/wnbotoo/sailens-android/issues/86)
 
-- **可选的触控保护。** 先验证屏幕防误触、TalkBack 操作、随时停止导航辅助和系统中断告知。实体按键快捷操作单独验证。 [#86](https://github.com/wnbotoo/sailens-android/issues/86)
+### 近期 · 真机验证
 
-### 后续验证 · 感知与反馈
+- **触控保护。** 验证误触、直接停止、中英文 TalkBack 焦点和朗读，检查系统中断以及相机权限恢复后的手动重启。实体键快捷操作另行评估。 [#86](https://github.com/wnbotoo/sailens-android/issues/86)
+- **提示时效与听辨。** 测量用户多久能听懂警示内容和方向。另行评估更早确认前方障碍的效果，记录实际提示提前量和侧方误报。 [#87](https://github.com/wnbotoo/sailens-android/issues/87)
+- **画面冻结与声音中断。** 对比画面冻结、静止和低纹理场景，验证画面恢复。耳机断开后，区分提示正常切回扬声器和用户听不到提示这两种情况。 [#88](https://github.com/wnbotoo/sailens-android/issues/88) · [#84](https://github.com/wnbotoo/sailens-android/issues/84)
 
-- **冻结画面、音频失效和更早的障碍确认。** 补静止、低纹理、移动画面重复和恢复样本，区分正常的耳机回切与真正的反馈失效。提前确认走廊内目标须量实际提示提前量和侧方误报。 [#88](https://github.com/wnbotoo/sailens-android/issues/88) · [#84](https://github.com/wnbotoo/sailens-android/issues/84) · [#87](https://github.com/wnbotoo/sailens-android/issues/87)
+### 性能结论与待查事项
+
+- **长时间运行。** Galaxy S22 两组各 15 分钟的对照测试中，减少输入转换没有提高末 5 分钟的有效决策频率。保留当前分析节奏。空间功能使用局部世界模型的输出前，仍需排查偶发长延迟。 [#85](https://github.com/wnbotoo/sailens-android/issues/85)
+- **语音延迟。** 在一台 OnePlus 手机上，首次播报比重复同一句话更晚出声。待证实优化对新提示有效后，再考虑调整语音策略。 [#93](https://github.com/wnbotoo/sailens-android/issues/93)
+
+### 待审校 · 日语本地化
+
+日语界面、导航辅助提示和 TalkBack 反馈需由熟悉日语的人审校，并在真机上听辨。日语场景描述单独验收。 [#98](https://github.com/wnbotoo/sailens-android/issues/98)
 
 ### 后续 · 局部导航基础
 
