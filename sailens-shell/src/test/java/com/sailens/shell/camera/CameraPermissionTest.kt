@@ -1,8 +1,15 @@
 package com.sailens.shell.camera
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.activity.ComponentDialog
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -10,12 +17,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.core.app.ActivityOptionsCompat
 import com.sailens.camera.CameraPermissionState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 
@@ -29,7 +40,11 @@ class CameraPermissionTest {
     private val permission = object : CameraPermissionState {
         override var isGranted by mutableStateOf(false)
         override var shouldShowRationale by mutableStateOf(false)
-        override fun request() { requests++ }
+        override var isRequestInFlight by mutableStateOf(false)
+        override fun request() {
+            requests++
+            isRequestInFlight = true
+        }
     }
 
     private fun show(recovering: Boolean = false): StateRestorationTester {
@@ -79,11 +94,69 @@ class CameraPermissionTest {
     }
 
     @Test
+    fun outstandingRequestKeepsTheAllowActionAcrossRecreation() {
+        // Hold the real permission launch open. A final denial can leave both platform
+        // flags unchanged, so the result callback must end the pending state on its own.
+        var code = -1
+        val owner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ) {
+                    code = requestCode
+                    requests++
+                }
+            }
+        }
+        val restoration = StateRestorationTester(rule)
+        restoration.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
+                val action = checkNotNull(cameraPermissionAction { settings++ })
+                Button(onClick = action.onClick) { Text(stringResource(action.label)) }
+            }
+        }
+        rule.onNodeWithText("Allow camera access").assertIsDisplayed()
+        restoration.emulateSavedInstanceStateRestore()
+        rule.onNodeWithText("Open app settings").assertDoesNotExist()
+        rule.onNodeWithText("Allow camera access").performClick()
+        rule.runOnIdle {
+            assertEquals(1, requests)
+            assertEquals(0, settings)
+            assertTrue(owner.activityResultRegistry.dispatchResult(code, false))
+        }
+        rule.onNodeWithText("Open app settings").assertIsDisplayed()
+    }
+
+    @Test
+    fun appSettingsUsesTheCurrentPackageAndRequestsItsOwnTask() {
+        rule.setContent {
+            val action = checkNotNull(cameraPermissionAction(permission, recovering = true))
+            Button(onClick = action.onClick) { Text(stringResource(action.label)) }
+        }
+        rule.onNodeWithText("Open app settings").performClick()
+        val app = RuntimeEnvironment.getApplication()
+        val intent = shadowOf(app).nextStartedActivity
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, intent.action)
+        assertEquals("package:${app.packageName}", intent.dataString)
+        assertTrue(intent.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+    }
+
+    @Test
     fun firstRequestDoesNotLoopAndPermanentDenialOffersSettings() {
         val restoration = show()
-        rule.runOnIdle { permission.shouldShowRationale = true }
+        rule.runOnIdle {
+            permission.shouldShowRationale = true
+            permission.isRequestInFlight = false
+        }
         rule.onNodeWithText("Allow").performClick()
-        rule.runOnIdle { permission.shouldShowRationale = false }
+        rule.onNodeWithText("Open app settings").assertDoesNotExist()
+        rule.runOnIdle {
+            permission.shouldShowRationale = false
+            permission.isRequestInFlight = false
+        }
         restoration.emulateSavedInstanceStateRestore()
         rule.onNodeWithText("Open app settings").performClick()
         rule.runOnIdle {

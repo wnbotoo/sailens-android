@@ -61,6 +61,18 @@ internal fun cameraPermissionAction(
     var requested by rememberSaveable { mutableStateOf(false) }
     var dismissed by rememberSaveable { mutableStateOf(false) }
 
+    // The system reports no rationale both before the first response and after a final
+    // denial. Keep the allow label through the permission window, including recreation.
+    val firstRequest = !recovering && !permission.shouldShowRationale && !requested && !dismissed
+    if (firstRequest || permission.isRequestInFlight) {
+        fun requestOnce() {
+            if (requested || permission.isRequestInFlight) return
+            requested = true
+            permission.request()
+        }
+        LaunchedEffect(permission) { requestOnce() }
+        return CameraPermissionAction(R.string.permission_camera_allow) { requestOnce() }
+    }
     if (permission.shouldShowRationale) {
         if (!dismissed) {
             PermissionRationaleDialog(
@@ -80,19 +92,13 @@ internal fun cameraPermissionAction(
             )
         }
         if (!recovering) return CameraPermissionAction(R.string.permission_camera_allow) { dismissed = false }
-    } else if (!recovering && !requested && !dismissed) {
-        // Android also reports no rationale before the first request. Ask once per denied
-        // episode, including across rotation. Further denials can require system Settings.
-        LaunchedEffect(permission) {
-            requested = true
-            permission.request()
-        }
     }
     return CameraPermissionAction(R.string.guard_camera_settings, openSettings ?: { context.openCameraSettings() })
 }
 
 private fun Context.openCameraSettings() {
     val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     try {
         startActivity(intent)
     } catch (_: ActivityNotFoundException) {
