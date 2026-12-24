@@ -34,8 +34,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Spacer
@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
@@ -65,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -78,6 +80,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -89,7 +92,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -133,7 +136,7 @@ fun LiveAnalysisScreen(
     val context = LocalContext.current
     val view = LocalView.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val isLandscape = windowSizeClass.heightSizeClass == WindowHeightSizeClass.Compact
+    val compactHeight = windowSizeClass.heightSizeClass == WindowHeightSizeClass.Compact
 
     // 屏幕阅读器播报不在这里收：它走 ScreenReaderAnnouncer，由根部唯一的收集者念出来——描述屏
     // 盖在上面时这个屏幕没有被组合，在这里收的话导航提示会被静默丢掉。用显式 announce 而不是给
@@ -309,16 +312,19 @@ fun LiveAnalysisScreen(
 
     Box(modifier.fillMaxSize().guardTail(guard)) {
         LiveUnderlay(actions) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                if (canEnter) {
-                    GuardEntry(state.isScreenReaderActive, entryFocus) { activate(GuardAction.Enter) }
-                }
-                if (isLandscape) {
-                    ContentForLandscape(state, liveToggle, startButtonFocus, liveSettings, liveDescribe, replay, overlay)
-                } else {
-                    ContentForPortrait(state, liveToggle, startButtonFocus, liveSettings, liveDescribe, replay, overlay)
-                }
-            }
+            LiveContent(
+                state = state,
+                compactHeight = compactHeight,
+                entryFocus = entryFocus,
+                onEnter = if (canEnter) ({ activate(GuardAction.Enter) }) else null,
+                onToggleClick = liveToggle,
+                startButtonFocus = startButtonFocus,
+                onOpenSettings = liveSettings,
+                onOpenDescribe = liveDescribe,
+                onReplay = replay,
+                onOverlayModeChange = overlay,
+                modifier = Modifier.safeDrawingPadding(),
+            )
         }
         if (controls.guarded) {
             GuardPanel(controls, state, ready, ::activate, headingFocus)
@@ -367,8 +373,11 @@ internal fun LiveUnderlay(actions: LiveActions, content: @Composable () -> Unit)
 }
 
 @Composable
-private fun ContentForLandscape(
+internal fun LiveContent(
     state: SceneAnalysisUiState,
+    compactHeight: Boolean,
+    entryFocus: FocusRequester,
+    onEnter: (() -> Unit)?,
     onToggleClick: () -> Unit,
     startButtonFocus: FocusRequester,
     onOpenSettings: () -> Unit,
@@ -376,128 +385,8 @@ private fun ContentForLandscape(
     onReplay: () -> Unit,
     onOverlayModeChange: (SceneOverlayMode) -> Unit,
     modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = SailensDimens.screenPadding, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(SailensDimens.spaceXl),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(SailensDimens.spaceLg),
-        ) {
-            PreviewPanel(
-                state = state, maxPreviewHeight = 240.dp, contentScale = ContentScale.Fit,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            PrimaryStatusView(
-                state = state,
-                onReplay = onReplay,
-                isLandscape = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-            )
-        }
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(SailensDimens.spaceLg),
-        ) {
-            HomeTopBar(
-                modifier = Modifier.weight(1f, fill = false),
-                isRunning = state.isRunning,
-                isSpeechEnabled = state.isSpeechEnabled,
-                speechEngineState = state.speechEngineState,
-                isScreenReaderActive = state.isScreenReaderActive,
-                onOpenSettings = onOpenSettings,
-                onOpenDescribe = onOpenDescribe,
-            )
-            ControlView(
-                state = state,
-                onOverlayModeChange = onOverlayModeChange,
-                onToggleClick = onToggleClick,
-                startButtonFocus = startButtonFocus,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ContentForPortrait(
-    state: SceneAnalysisUiState,
-    onToggleClick: () -> Unit,
-    startButtonFocus: FocusRequester,
-    onOpenSettings: () -> Unit,
-    onOpenDescribe: (() -> Unit)?,
-    onReplay: () -> Unit,
-    onOverlayModeChange: (SceneOverlayMode) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(SailensDimens.screenPadding),
-        verticalArrangement = Arrangement.spacedBy(SailensDimens.spaceLg),
-    ) {
-        HomeTopBar(
-            modifier = Modifier.weight(0.8f, fill = false),
-            isRunning = state.isRunning,
-            isSpeechEnabled = state.isSpeechEnabled,
-            speechEngineState = state.speechEngineState,
-            isScreenReaderActive = state.isScreenReaderActive,
-            onOpenSettings = onOpenSettings,
-            onOpenDescribe = onOpenDescribe,
-        )
-        PreviewPanel(
-            state = state,
-            maxPreviewHeight = 260.dp,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
-        )
-        PrimaryStatusView(
-            state = state,
-            onReplay = onReplay,
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-        )
-        ControlView(
-            state = state,
-            onOverlayModeChange = onOverlayModeChange,
-            onToggleClick = onToggleClick,
-            startButtonFocus = startButtonFocus,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-@Composable
-private fun PreviewPanel(
-    state: SceneAnalysisUiState,
-    maxPreviewHeight: Dp,
-    contentScale: ContentScale,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 120.dp, max = maxPreviewHeight)
-            .aspectRatio(16f / 9f),
-        shape = MaterialTheme.shapes.medium,
-        color = Color.Black,
-        tonalElevation = 1.dp,
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f),
-        ),
-    ) {
+    marker: @Composable () -> Unit = { FieldCaptureMarkerButton(Modifier.fillMaxWidth()) },
+    preview: @Composable () -> Unit = {
         CaptureView(
             overlayRotationDegrees = rememberOverlayRotationDegrees(),
             segMask = state.segMask,
@@ -505,9 +394,117 @@ private fun PreviewPanel(
             obstacleDetections = state.obstacleDetections,
             frameDisplayWidth = state.frameDisplayWidth,
             frameDisplayHeight = state.frameDisplayHeight,
-            contentScale = contentScale,
+            contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize(),
         )
+    },
+) {
+    Column(modifier.fillMaxSize()) {
+        if (onEnter != null) {
+            GuardEntry(state.isScreenReaderActive, entryFocus, enter = onEnter)
+        }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            // Use the actual pane width. A short, narrow split window still needs one column.
+            val twoPane = maxWidth >= 600.dp || (compactHeight && maxWidth >= 480.dp)
+            val gap = if (maxHeight < 360.dp) SailensDimens.spaceXs else SailensDimens.spaceSm
+            // Allow wrapped labels to grow with the system font while reserving the rest
+            // of the window for the status, diagnostics and start/stop action.
+            val textScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val headerLimit = (maxHeight / 3).coerceIn(SailensDimens.minTouchTarget, 112.dp * textScale)
+            val header = @Composable {
+                HomeTopBar(
+                    modifier = Modifier.heightIn(max = headerLimit),
+                    isRunning = state.isRunning,
+                    isSpeechEnabled = state.isSpeechEnabled,
+                    speechEngineState = state.speechEngineState,
+                    isScreenReaderActive = state.isScreenReaderActive,
+                    onOpenSettings = onOpenSettings,
+                    onOpenDescribe = onOpenDescribe,
+                )
+            }
+            val controls: @Composable ColumnScope.() -> Unit = {
+                // Only the scene and diagnostics share leftover height. New pipeline rows
+                // must never displace Settings, the status card or the stop action.
+                if (state.showDiagnostics) {
+                    DiagnosticsPanel(state, onOverlayModeChange, marker, Modifier.weight(1f).fillMaxWidth())
+                } else if (twoPane) {
+                    Spacer(Modifier.weight(1f))
+                }
+                GuidanceToggle(state, onToggleClick, startButtonFocus)
+            }
+            // Let both actions share the full screen width. A narrow control pane can also
+            // force the voice status below the header when text is enlarged.
+            val headerAbove = !twoPane || onOpenDescribe != null || maxWidth < 600.dp * textScale
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = SailensDimens.screenPadding, vertical = gap),
+                verticalArrangement = Arrangement.spacedBy(gap),
+            ) {
+                if (headerAbove) header()
+                Row(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(SailensDimens.spaceLg),
+                ) {
+                    val pane = Modifier.weight(1f).fillMaxHeight()
+                    // Keep the camera at one composition site even when a resize moves the controls.
+                    Column(pane, verticalArrangement = Arrangement.spacedBy(gap)) {
+                        ScenePane(state, onReplay, preview, compactHeight, Modifier.weight(2f).fillMaxWidth())
+                        if (!twoPane) controls()
+                    }
+                    if (twoPane) {
+                        Column(pane, verticalArrangement = Arrangement.spacedBy(gap)) {
+                            if (!headerAbove) header()
+                            controls()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScenePane(
+    state: SceneAnalysisUiState,
+    onReplay: () -> Unit,
+    preview: @Composable () -> Unit,
+    compactHeight: Boolean,
+    modifier: Modifier,
+) {
+    BoxWithConstraints(modifier) {
+        val gap = SailensDimens.spaceSm
+        val available = (maxHeight - gap).coerceAtLeast(0.dp)
+        // A full-width aspectRatio can exceed a short parent's constraints. Fit both axes
+        // before measuring the shared camera/overlay viewport and reserve the status first.
+        val previewHeight = minOf(
+            maxWidth * 9 / 16,
+            if (compactHeight) 240.dp else 260.dp,
+            available / 2,
+            (available - SailensDimens.minTouchTarget).coerceAtLeast(0.dp),
+        )
+        Column(
+            Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            Surface(
+                modifier = Modifier.size(previewHeight * 16 / 9, previewHeight).clipToBounds(),
+                shape = MaterialTheme.shapes.medium,
+                color = Color.Black,
+                tonalElevation = 1.dp,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f),
+                ),
+                content = preview,
+            )
+            PrimaryStatusView(
+                state = state,
+                onReplay = onReplay,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                compactHeight = compactHeight,
+                showLabel = available - previewHeight >= 160.dp * LocalDensity.current.fontScale,
+            )
+        }
     }
 }
 
@@ -546,24 +543,29 @@ internal fun HomeTopBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = stringResource(R.string.title_sailens),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { heading() },
-            )
-            if (onOpenDescribe != null) {
-                TextButton(
-                    enabled = LocalLiveActions.current.enabled,
-                    onClick = onOpenDescribe,
-                    modifier = Modifier.heightIn(min = SailensDimens.minTouchTargetCompact),
-                ) {
-                    Text(
-                        text = stringResource(R.string.btn_open_describe),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
+            // Measure Settings first. A long Describe label can wrap in the remaining space.
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.title_sailens),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { heading() },
+                )
+                if (onOpenDescribe != null) {
+                    TextButton(
+                        enabled = LocalLiveActions.current.enabled,
+                        onClick = onOpenDescribe,
+                        modifier = Modifier.heightIn(min = SailensDimens.minTouchTargetCompact),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.btn_open_describe),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
                 }
             }
             TextButton(
@@ -643,7 +645,8 @@ internal fun PrimaryStatusView(
     state: SceneAnalysisUiState,
     onReplay: () -> Unit,
     modifier: Modifier = Modifier,
-    isLandscape: Boolean = false,
+    compactHeight: Boolean = false,
+    showLabel: Boolean = true,
 ) {
     val enabled = LocalLiveActions.current.enabled
     val canReplay = state.lastAnnouncedEvent != null && enabled
@@ -685,7 +688,7 @@ internal fun PrimaryStatusView(
         state.isRunning -> MaterialTheme.colorScheme.onPrimaryContainer
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val spokenDescription = if (isLandscape) "$label. $title" else "$label. $title. $detail"
+    val spokenDescription = if (compactHeight) "$label. $title" else "$label. $title. $detail"
 
     // 这里刻意**不挂 liveRegion**。挂上会让每条提示被念两遍：一遍走播报通道，一遍由
     // TalkBack 朗读变化的 live region，两者还不同步。自动播报统一由 ViewModel 决定走哪条通道
@@ -721,7 +724,7 @@ internal fun PrimaryStatusView(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (!isLandscape) {
+            if (!compactHeight && showLabel) {
                 GuidanceStatusLabel(text = label, contentColor = contentColor)
                 Spacer(modifier = Modifier.height(SailensDimens.spaceMd))
             }
@@ -731,7 +734,7 @@ internal fun PrimaryStatusView(
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
             )
-            if (!isLandscape) {
+            if (!compactHeight) {
                 Spacer(modifier = Modifier.height(SailensDimens.spaceSm))
                 Text(
                     text = detail,
@@ -872,12 +875,33 @@ private fun rememberOverlayRotationDegrees(
 }
 
 @Composable
-private fun ControlView(
+private fun GuidanceToggle(
     state: SceneAnalysisUiState,
-    onOverlayModeChange: (SceneOverlayMode) -> Unit,
     onToggleClick: () -> Unit,
     startButtonFocus: FocusRequester,
-    modifier: Modifier = Modifier,
+) {
+    val enabled = LocalLiveActions.current.enabled
+    PrimaryActionButton(
+        text = stringResource(
+            if (state.isRunning) R.string.btn_stop_guidance else R.string.btn_start_guidance
+        ),
+        onClick = onToggleClick,
+        enabled = enabled,
+        loading = state.isLoading,
+        modifier = Modifier
+            .fillMaxWidth()
+            .focusRequester(startButtonFocus)
+            // Closing the feedback dialog can return focus in touch mode too.
+            .focusProperties { canFocus = !state.isLoading && enabled },
+    )
+}
+
+@Composable
+private fun DiagnosticsPanel(
+    state: SceneAnalysisUiState,
+    onOverlayModeChange: (SceneOverlayMode) -> Unit,
+    marker: @Composable () -> Unit,
+    modifier: Modifier,
 ) {
     Surface(
         modifier = modifier,
@@ -898,64 +922,45 @@ private fun ControlView(
                 .verticalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(SailensDimens.spaceSm),
         ) {
-            val enabled = LocalLiveActions.current.enabled
-            PrimaryActionButton(
+            marker()
+            HomePanelSectionTitle(text = stringResource(R.string.label_overlay_mode))
+            val selectableOverlayModes =
+                listOf(SceneOverlayMode.OFF) + SceneOverlayMode.entries.filter { mode ->
+                    mode != SceneOverlayMode.OFF && mode in state.enabledOverlayModes
+                }
+            if (selectableOverlayModes.size > 1) {
+                OverlayModeChips(
+                    modes = selectableOverlayModes,
+                    selectedMode = state.overlayMode,
+                    onOverlayModeChange = onOverlayModeChange,
+                )
+            }
+            Text(
                 text = stringResource(
-                    if (state.isRunning) R.string.btn_stop_guidance else R.string.btn_start_guidance
+                    R.string.label_current_overlay_mode,
+                    stringResource(state.overlayMode.labelResId()),
                 ),
-                onClick = onToggleClick,
-                enabled = enabled,
-                loading = state.isLoading,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(startButtonFocus)
-                    // Closing the feedback dialog can return focus in touch mode too.
-                    .focusProperties { canFocus = !state.isLoading && enabled },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            if (state.showDiagnostics) {
-                // Debug builds only, and only while a field capture is recording.
-                FieldCaptureMarkerButton(modifier = Modifier.fillMaxWidth())
-                HomePanelDivider()
-                HomePanelSectionTitle(text = stringResource(R.string.label_overlay_mode))
-                val selectableOverlayModes =
-                    listOf(SceneOverlayMode.OFF) + SceneOverlayMode.entries.filter { mode ->
-                        mode != SceneOverlayMode.OFF && mode in state.enabledOverlayModes
-                    }
-                if (selectableOverlayModes.size > 1) {
-                    OverlayModeChips(
-                        modes = selectableOverlayModes,
-                        selectedMode = state.overlayMode,
-                        onOverlayModeChange = onOverlayModeChange,
-                    )
-                }
+            HomePanelDivider()
+            HomePanelSectionTitle(text = stringResource(R.string.label_live_pipeline))
+            state.latestSceneDebugInfo?.let { debugInfo ->
+                SceneDebugInfoView(
+                    debugInfo = debugInfo,
+                    maskSourceAgeMs = state.maskSourceAgeMs,
+                    safetyState = state.safetyState,
+                    promptHold = state.promptHold,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } ?: run {
+                SafetyStateLine(state.safetyState, state.promptHold, modifier = Modifier.fillMaxWidth())
                 Text(
-                    text = stringResource(
-                        R.string.label_current_overlay_mode,
-                        stringResource(state.overlayMode.labelResId()),
-                    ),
+                    text = stringResource(R.string.msg_no_live_pipeline_debug),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-
-                HomePanelDivider()
-                HomePanelSectionTitle(text = stringResource(R.string.label_live_pipeline))
-                state.latestSceneDebugInfo?.let { debugInfo ->
-                    SceneDebugInfoView(
-                        debugInfo = debugInfo,
-                        maskSourceAgeMs = state.maskSourceAgeMs,
-                        safetyState = state.safetyState,
-                        promptHold = state.promptHold,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                } ?: run {
-                    SafetyStateLine(state.safetyState, state.promptHold, modifier = Modifier.fillMaxWidth())
-                    Text(
-                        text = stringResource(R.string.msg_no_live_pipeline_debug),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
             }
         }
     }
