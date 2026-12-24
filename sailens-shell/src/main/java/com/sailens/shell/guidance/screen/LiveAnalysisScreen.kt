@@ -92,6 +92,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -402,11 +403,14 @@ internal fun LiveContent(
         if (onEnter != null) {
             GuardEntry(state.isScreenReaderActive, entryFocus, enter = onEnter)
         }
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             // Use the actual pane width. A short, narrow split window still needs one column.
             val twoPane = maxWidth >= 600.dp || (compactHeight && maxWidth >= 480.dp)
             val gap = if (maxHeight < 360.dp) SailensDimens.spaceXs else SailensDimens.spaceSm
-            val headerLimit = (maxHeight / 3).coerceIn(SailensDimens.minTouchTarget, 112.dp)
+            // Allow wrapped labels to grow with the system font while reserving the rest
+            // of the window for the status, diagnostics and start/stop action.
+            val textScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val headerLimit = (maxHeight / 3).coerceIn(SailensDimens.minTouchTarget, 112.dp * textScale)
             val header = @Composable {
                 HomeTopBar(
                     modifier = Modifier.heightIn(max = headerLimit),
@@ -428,21 +432,29 @@ internal fun LiveContent(
                 }
                 GuidanceToggle(state, onToggleClick, startButtonFocus)
             }
-            Row(
+            // Let both actions share the full screen width. A narrow control pane can also
+            // force the voice status below the header when text is enlarged.
+            val headerAbove = !twoPane || onOpenDescribe != null || maxWidth < 600.dp * textScale
+            Column(
                 Modifier.fillMaxSize().padding(horizontal = SailensDimens.screenPadding, vertical = gap),
-                horizontalArrangement = Arrangement.spacedBy(SailensDimens.spaceLg),
+                verticalArrangement = Arrangement.spacedBy(gap),
             ) {
-                val pane = Modifier.weight(1f).fillMaxHeight()
-                // Keep the camera at one composition site even when a resize moves the controls.
-                Column(pane, verticalArrangement = Arrangement.spacedBy(gap)) {
-                    if (!twoPane) header()
-                    ScenePane(state, onReplay, preview, compactHeight, Modifier.weight(2f).fillMaxWidth())
-                    if (!twoPane) controls()
-                }
-                if (twoPane) {
+                if (headerAbove) header()
+                Row(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(SailensDimens.spaceLg),
+                ) {
+                    val pane = Modifier.weight(1f).fillMaxHeight()
+                    // Keep the camera at one composition site even when a resize moves the controls.
                     Column(pane, verticalArrangement = Arrangement.spacedBy(gap)) {
-                        header()
-                        controls()
+                        ScenePane(state, onReplay, preview, compactHeight, Modifier.weight(2f).fillMaxWidth())
+                        if (!twoPane) controls()
+                    }
+                    if (twoPane) {
+                        Column(pane, verticalArrangement = Arrangement.spacedBy(gap)) {
+                            if (!headerAbove) header()
+                            controls()
+                        }
                     }
                 }
             }
@@ -489,7 +501,7 @@ private fun ScenePane(
                 state = state,
                 onReplay = onReplay,
                 modifier = Modifier.fillMaxWidth().weight(1f),
-                isLandscape = compactHeight,
+                compactHeight = compactHeight,
                 showLabel = available - previewHeight >= 160.dp * LocalDensity.current.fontScale,
             )
         }
@@ -531,24 +543,29 @@ internal fun HomeTopBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = stringResource(R.string.title_sailens),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { heading() },
-            )
-            if (onOpenDescribe != null) {
-                TextButton(
-                    enabled = LocalLiveActions.current.enabled,
-                    onClick = onOpenDescribe,
-                    modifier = Modifier.heightIn(min = SailensDimens.minTouchTargetCompact),
-                ) {
-                    Text(
-                        text = stringResource(R.string.btn_open_describe),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
+            // Measure Settings first. A long Describe label can wrap in the remaining space.
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.title_sailens),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { heading() },
+                )
+                if (onOpenDescribe != null) {
+                    TextButton(
+                        enabled = LocalLiveActions.current.enabled,
+                        onClick = onOpenDescribe,
+                        modifier = Modifier.heightIn(min = SailensDimens.minTouchTargetCompact),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.btn_open_describe),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
                 }
             }
             TextButton(
@@ -628,7 +645,7 @@ internal fun PrimaryStatusView(
     state: SceneAnalysisUiState,
     onReplay: () -> Unit,
     modifier: Modifier = Modifier,
-    isLandscape: Boolean = false,
+    compactHeight: Boolean = false,
     showLabel: Boolean = true,
 ) {
     val enabled = LocalLiveActions.current.enabled
@@ -671,7 +688,7 @@ internal fun PrimaryStatusView(
         state.isRunning -> MaterialTheme.colorScheme.onPrimaryContainer
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val spokenDescription = if (isLandscape) "$label. $title" else "$label. $title. $detail"
+    val spokenDescription = if (compactHeight) "$label. $title" else "$label. $title. $detail"
 
     // 这里刻意**不挂 liveRegion**。挂上会让每条提示被念两遍：一遍走播报通道，一遍由
     // TalkBack 朗读变化的 live region，两者还不同步。自动播报统一由 ViewModel 决定走哪条通道
@@ -707,7 +724,7 @@ internal fun PrimaryStatusView(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (!isLandscape && showLabel) {
+            if (!compactHeight && showLabel) {
                 GuidanceStatusLabel(text = label, contentColor = contentColor)
                 Spacer(modifier = Modifier.height(SailensDimens.spaceMd))
             }
@@ -717,7 +734,7 @@ internal fun PrimaryStatusView(
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
             )
-            if (!isLandscape) {
+            if (!compactHeight) {
                 Spacer(modifier = Modifier.height(SailensDimens.spaceSm))
                 Text(
                     text = detail,

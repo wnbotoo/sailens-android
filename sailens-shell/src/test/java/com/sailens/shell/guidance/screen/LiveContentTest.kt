@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.sailens.core.runtime.MlRuntimeInfo
 import com.sailens.guidance.model.scene.SceneDebugInfo
+import com.sailens.output.SpeechEngineState
 import com.sailens.shell.R
 import com.sailens.shell.design.theme.SailensTheme
 import com.sailens.shell.guidance.overlay.SceneOverlayMode
@@ -39,9 +40,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** Exercise the actual layout and hit testing without camera permission, capture services or models. */
 @RunWith(RobolectricTestRunner::class)
+// Real glyph widths matter here. Legacy text measurement can fit both actions into a tiny pane.
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [33], qualifiers = "en-w960dp-h1000dp-mdpi")
 class LiveContentTest {
     @get:Rule val rule = createComposeRule()
@@ -52,7 +56,7 @@ class LiveContentTest {
     private val clicks = mutableListOf<String>()
     private var previewStarts = 0
 
-    private fun show(fontScale: Float = 1f) {
+    private fun show(fontScale: Float = 1f, withDescribe: Boolean = false) {
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
                 SailensTheme {
@@ -64,7 +68,7 @@ class LiveContentTest {
                         onToggleClick = { clicks += "toggle" },
                         startButtonFocus = remember { FocusRequester() },
                         onOpenSettings = { clicks += "settings" },
-                        onOpenDescribe = null,
+                        onOpenDescribe = if (withDescribe) ({ clicks += "describe" }) else null,
                         onReplay = {},
                         onOverlayModeChange = {},
                         modifier = Modifier.size(width.dp, height.dp).testTag("window"),
@@ -87,7 +91,7 @@ class LiveContentTest {
     private fun SemanticsNodeInteraction.bounds() = assertIsDisplayed().fetchSemanticsNode().boundsInRoot
     private fun SemanticsNodeInteraction.tap() = performTouchInput { click() }
 
-    private fun checkLayout(headline: Int): Rect {
+    private fun checkLayout(headline: Int, withDescribe: Boolean = false): Rect {
         val window = rule.onNodeWithTag("window").bounds()
         val preview = rule.onNodeWithTag("preview").bounds()
         val settings = text(R.string.btn_settings).bounds()
@@ -96,7 +100,11 @@ class LiveContentTest {
         text(headline, unmerged = true).assertIsDisplayed()
         assertTrue("Clipped status: $status", status.height >= 48f)
         assertEquals(preview.width, preview.height * 16 / 9, 1.5f)
-        val controls = listOfNotNull(settings, toggle, if (state.isRunning) text(R.string.guard_enter).bounds() else null)
+        val controls = listOfNotNull(
+            settings, toggle,
+            if (state.isRunning) text(R.string.guard_enter).bounds() else null,
+            if (withDescribe) text(R.string.btn_open_describe).bounds() else null,
+        )
         for (target in controls) {
             assertTrue("Clipped control: $target", target.height >= 48f && target.width >= 48f)
         }
@@ -175,6 +183,44 @@ class LiveContentTest {
             text(R.string.btn_stop_guidance).tap()
             rule.runOnIdle {
                 assertEquals(listOf("settings", "guard", "toggle"), clicks)
+                clicks.clear()
+            }
+        }
+    }
+
+    @Test
+    fun headerActionsAtLargeFont() = checkHeaderActions(1.5f)
+
+    @Test
+    fun headerActionsAtDoubleFont() = checkHeaderActions(2f)
+
+    private fun checkHeaderActions(scale: Float) {
+        state = SceneAnalysisUiState(
+            isRunning = true, safetyState = GuidanceSafetyState.Guiding,
+            speechEngineState = SpeechEngineState.UNAVAILABLE, showDiagnostics = true,
+            latestSceneDebugInfo = diagnostics(), enabledOverlayModes = SceneOverlayMode.entries.toSet(),
+        )
+        show(fontScale = scale, withDescribe = true)
+        for ((w, h) in listOf(479 to 420, 480 to 420, 360 to 440, 320 to 562)) {
+            rule.runOnIdle {
+                width = w
+                height = h
+            }
+            val stop = checkLayout(R.string.status_speech_unavailable_title, withDescribe = true)
+            val preview = rule.onNodeWithTag("preview").bounds()
+            assertEquals("Pane arrangement at $w dp", w == 480, preview.right <= stop.left)
+            for (id in listOf(R.string.btn_open_describe, R.string.btn_settings, R.string.status_speech_unavailable)) {
+                val label = text(id, unmerged = true).assertIsDisplayed().fetchSemanticsNode()
+                val name = RuntimeEnvironment.getApplication().getString(id)
+                assertEquals("$name width at $w dp", label.size.width.toFloat(), label.boundsInRoot.width, 0.5f)
+                assertEquals("$name height at $w dp", label.size.height.toFloat(), label.boundsInRoot.height, 0.5f)
+            }
+            text(R.string.btn_open_describe).tap()
+            text(R.string.btn_settings).tap()
+            text(R.string.guard_enter).tap()
+            text(R.string.btn_stop_guidance).tap()
+            rule.runOnIdle {
+                assertEquals(listOf("describe", "settings", "guard", "toggle"), clicks)
                 clicks.clear()
             }
         }
