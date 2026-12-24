@@ -46,7 +46,11 @@ internal enum class StatusDetail { ERROR, INTERRUPTED, SPEECH_UNAVAILABLE, START
 internal enum class StatusLabel { ERROR, STARTING, STANDBY, PAUSED, PATH_PAUSED, LATEST_GUIDANCE, MONITORING }
 
 /** What the status card says, before the words are looked up; [alert] colours it as needing attention. */
-internal data class StatusCardContent(val title: StatusTitle, val detail: StatusDetail, val label: StatusLabel, val alert: Boolean)
+internal data class StatusCardContent(val title: StatusTitle, val detail: StatusDetail, val label: StatusLabel, val alert: Boolean) {
+    // Speech failure can occupy the headline, leaving the detail as the only instruction to stop.
+    fun showsDetail(compactHeight: Boolean): Boolean =
+        !compactHeight || detail == StatusDetail.HOLD_STOPPING || detail == StatusDetail.HOLD_RECOVERING
+}
 
 /**
  * The status card, by priority: an error, an interruption, speech gone, starting, not running, a hold, no result yet,
