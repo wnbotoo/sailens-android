@@ -2,7 +2,9 @@ package com.sailens.app
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.ViewConfiguration
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.ui.semantics.SemanticsActions
@@ -21,6 +23,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.DpSize
@@ -42,8 +45,11 @@ import com.sailens.shell.app.GuidanceSpec
 import com.sailens.shell.app.GuidanceStartGate
 import com.sailens.shell.app.SailensAppSpec
 import com.sailens.shell.app.SailensRoot
+import com.sailens.shell.design.theme.SailensTheme
 import com.sailens.shell.device.HapticManager
 import com.sailens.shell.device.ScreenReaderAnnouncer
+import com.sailens.shell.guidance.screen.LiveAnalysisScreen
+import com.sailens.shell.guidance.screen.SceneAnalysisViewModel
 import com.sailens.shell.guidance.settings.GuidanceSettingsStore
 import com.sailens.shell.safetynotice.SafetyNoticeStore
 import kotlinx.coroutines.awaitCancellation
@@ -51,10 +57,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.koin.androidx.compose.koinViewModel
 import org.koin.core.context.GlobalContext
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
@@ -155,6 +164,39 @@ class GuidanceStartFeedbackTest {
     }
 
     @Test
+    @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
+    fun liveHoldsAfterInterruptionUnlockThenStopTheSameRun() {
+        koin.loadModules(listOf(inputs), allowOverride = true)
+        compose.runOnUiThread { settings.setSpeechEnabled(true) }
+        val size = WindowSizeClass.calculateFromSize(DpSize(400.dp, 800.dp))
+        lateinit var model: SceneAnalysisViewModel
+        compose.setContent {
+            model = koinViewModel()
+            SailensTheme { LiveAnalysisScreen(size, onOpenSettings = {}, viewModel = model) }
+        }
+        startButton().performClick()
+        inDialog(R.string.safety_notice_confirm).performClick()
+        fun holdAfterReturn(label: Int) {
+            compose.onNodeWithText(app.getString(R.string.guard_enter)).performClick()
+            compose.onNodeWithText(app.getString(R.string.guard_on)).assertExists()
+            compose.runOnIdle { model.onGuidanceInterrupted("Interrupted") }
+            compose.runOnIdle { model.acknowledgeInterruption() }
+            compose.onNodeWithText(app.getString(R.string.guard_still_on)).assertExists()
+            compose.onNodeWithText(app.getString(label)).performTouchInput { down(center) }
+            // The live recognizer uses uptime, independent of the Compose test clock.
+            SystemClock.sleep(ViewConfiguration.getLongPressTimeout().toLong() + 150)
+            compose.onRoot().performTouchInput { up() }
+        }
+        holdAfterReturn(R.string.guard_hold_unlock)
+        compose.onNodeWithText(app.getString(R.string.guard_enter)).assertIsDisplayed()
+        assertTrue(model.uiState.value.isRunning)
+        holdAfterReturn(R.string.guard_hold_stop)
+        compose.onNodeWithText(app.getString(R.string.guard_stopped)).assertIsDisplayed()
+        assertFalse(model.uiState.value.isRunning)
+        assertEquals(1, startRequests)
+    }
+
+    @Test
     fun settingsRepairWaitsForManualRetryAndRunningGuidanceCanAlwaysStop() {
         show(speechEnabled = true)
         startButton().performClick()
@@ -162,6 +204,8 @@ class GuidanceStartFeedbackTest {
         val stop = compose.onNodeWithText(app.getString(R.string.btn_stop_guidance))
         stop.performClick()
         compose.runOnIdle { settings.setSpeechEnabled(false) }
+        // Wait through the real post-stop double-tap guard before attempting a new start.
+        SystemClock.sleep(ViewConfiguration.getDoubleTapTimeout().toLong())
         startButton().performClick()
         inDialog(R.string.guidance_start_feedback_open_settings).performClick()
         compose.onNodeWithText(app.getString(R.string.title_settings)).assertIsDisplayed()
@@ -179,6 +223,7 @@ class GuidanceStartFeedbackTest {
         }
         stop.performClick()
         startButton().assertIsDisplayed()
+        SystemClock.sleep(ViewConfiguration.getDoubleTapTimeout().toLong())
         startButton().performClick()
         // Capture refusal retains its existing Toast feedback, so it has no dialog.
         compose.onAllNodes(isDialog()).assertCountEquals(0)

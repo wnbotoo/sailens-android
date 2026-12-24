@@ -83,8 +83,8 @@ internal class TouchGuardSession(private val clock: () -> Long) {
         controls.value = next
     }
 
-    fun canStart(cameraGranted: () -> Boolean = { false }): Boolean =
-        !drain && clock() >= restartAfter && (camera != Camera.Revoked || cameraGranted())
+    fun canStart(cameraGranted: () -> Boolean): Boolean =
+        !drain && clock() >= restartAfter && cameraGranted()
 
     /** Keep the original pointer stream off new controls, including a second down before the last up. */
     fun pointers(down: Boolean): Boolean {

@@ -162,9 +162,11 @@ internal fun GuardPanel(
     activate: (GuardAction) -> Unit,
     headingFocus: FocusRequester,
     clock: () -> Long = android.os.SystemClock::uptimeMillis,
-) {
+) = key(controls) {
+    // A return invalidates pending presses and retained button callbacks together. Function
+    // references that capture different controls can still compare equal in rememberUpdatedState.
     BackHandler(enabled = interactive) { activate(GuardAction.Unlock) }
-    val targets = remember(controls) { GuardTargets() }
+    val targets = remember { GuardTargets() }
     val reader = state.isScreenReaderActive
     val onAction by rememberUpdatedState(activate)
     val pane = stringResource(R.string.guard_name)
@@ -258,22 +260,22 @@ private fun GuardDetails(
 internal fun GuardStandby(
     result: GuardResult,
     loading: Boolean,
-    onStart: () -> Unit,
+    onAction: () -> Unit,
     focus: FocusRequester,
     startFocus: FocusRequester,
     settings: () -> Unit,
     describe: (() -> Unit)?,
-    cameraGranted: Boolean,
-    openPermissions: () -> Unit,
+    permissionLabel: Int?,
 ) {
-    val needsPermission = result == GuardResult.Revoked && !cameraGranted
+    val needsPermission = permissionLabel != null
     val title = stringResource(when {
         needsPermission -> R.string.permission_camera_title
         result == GuardResult.Failed -> R.string.notice_guidance_failed
         else -> R.string.guard_stopped
     })
     val detail = stringResource(when {
-        needsPermission -> R.string.guard_revoked
+        needsPermission && result == GuardResult.Revoked -> R.string.guard_revoked
+        needsPermission -> R.string.permission_camera_required
         result == GuardResult.Failed -> R.string.guard_failed
         else -> R.string.guard_restart
     })
@@ -301,10 +303,10 @@ internal fun GuardStandby(
                     if (describe != null) TextButton(onClick = describe) { Text(stringResource(R.string.btn_open_describe)) }
                 }
             }
-            key(needsPermission) {
+            key(permissionLabel) {
                 PrimaryActionButton(
-                    stringResource(if (needsPermission) R.string.guard_camera_settings else R.string.btn_start_guidance),
-                    if (needsPermission) openPermissions else onStart,
+                    stringResource(permissionLabel ?: R.string.btn_start_guidance),
+                    onAction,
                     Modifier.fillMaxWidth().height(height).focusRequester(startFocus),
                     loading = loading,
                 )

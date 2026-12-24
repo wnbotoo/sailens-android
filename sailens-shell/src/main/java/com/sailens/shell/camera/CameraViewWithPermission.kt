@@ -1,14 +1,24 @@
 package com.sailens.shell.camera
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import com.sailens.camera.CameraPermissionState
 import com.sailens.camera.CameraPreview
 import com.sailens.camera.rememberCameraPermissionState
 import com.sailens.shell.R
@@ -28,26 +38,40 @@ fun CameraViewWithPermission(
     contentScale: ContentScale = ContentScale.Crop,
     recovering: Boolean = false,
 ) {
-    val permissionState = rememberCameraPermissionState()
-    var replied by remember(permissionState, recovering) { mutableStateOf(false) }
+    val action = cameraPermissionAction(recovering = recovering)
+    if (action == null) {
+        CameraPreview(modifier = modifier, contentScale = contentScale)
+    } else if (!recovering) {
+        Button(onClick = action.onClick, modifier = modifier) { Text(stringResource(action.label)) }
+    }
+}
 
-    when {
-        permissionState.isGranted -> {
-            CameraPreview(modifier = modifier, contentScale = contentScale)
-        }
+internal class CameraPermissionAction(val label: Int, val onClick: () -> Unit)
 
-        // A dismissed rationale must leave the recovery screen and its Settings action reachable.
-        recovering && replied -> Unit
+/** A denied preview needs a reachable action even if the preview itself has no room or semantics.
+ * Granting access only removes that action. It never replays a pending start. */
+@Composable
+internal fun cameraPermissionAction(
+    permission: CameraPermissionState = rememberCameraPermissionState(),
+    recovering: Boolean = false,
+    openSettings: (() -> Unit)? = null,
+): CameraPermissionAction? {
+    if (permission.isGranted) return null
+    val context = LocalContext.current
+    var requested by rememberSaveable { mutableStateOf(false) }
+    var dismissed by rememberSaveable { mutableStateOf(false) }
 
-        permissionState.shouldShowRationale -> {
+    if (permission.shouldShowRationale) {
+        if (!dismissed) {
             PermissionRationaleDialog(
                 rationaleState = RationaleState(
                     title = stringResource(R.string.permission_camera_title),
                     rationale = stringResource(R.string.permission_camera_rationale),
                     onRationaleReply = { proceed ->
-                        if (recovering) replied = true
+                        dismissed = true
                         if (proceed) {
-                            permissionState.request()
+                            requested = true
+                            permission.request()
                         }
                     },
                 ),
@@ -55,11 +79,23 @@ fun CameraViewWithPermission(
                 dismissLabel = stringResource(R.string.permission_cancel),
             )
         }
-
-        else -> {
-            LaunchedEffect(permissionState) {
-                permissionState.request()
-            }
+        if (!recovering) return CameraPermissionAction(R.string.permission_camera_allow) { dismissed = false }
+    } else if (!recovering && !requested && !dismissed) {
+        // Android also reports no rationale before the first request. Ask once per denied
+        // episode, including across rotation. Further denials can require system Settings.
+        LaunchedEffect(permission) {
+            requested = true
+            permission.request()
         }
+    }
+    return CameraPermissionAction(R.string.guard_camera_settings, openSettings ?: { context.openCameraSettings() })
+}
+
+private fun Context.openCameraSettings() {
+    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+    try {
+        startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(this, R.string.guard_camera_settings_help, Toast.LENGTH_LONG).show()
     }
 }

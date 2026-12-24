@@ -9,6 +9,7 @@ import com.sailens.guidance.model.common.EventCategory
 import com.sailens.guidance.model.common.EventPriority
 import com.sailens.guidance.model.scene.SceneEvent
 import com.sailens.shell.guidance.overlay.SceneOverlayMode
+import com.sailens.shell.R
 import com.sailens.shell.settings.PracticeActions
 import com.sailens.shell.device.TouchEffect
 import androidx.compose.runtime.*
@@ -109,6 +110,65 @@ class TouchGuardUiTest {
             GuardPanel(controls, state, interactive, { calls += it }, focus, clock = clock)
             LaunchedEffect(Unit) { focus.requestFocus() }
         }
+    }
+
+    @Test
+    fun returnedControlsOwnBothHoldsAndCancelTheOldPress() {
+        val session = showReturningPanel()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithText(stop).performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(150)
+        rule.runOnIdle { session.returned() }
+        rule.mainClock.advanceTimeBy(1200)
+        rule.onRoot().performTouchInput { up() }
+        rule.runOnIdle { assertTrue(calls.isEmpty()) }
+        for ((label, action) in listOf(unlock to GuardAction.Unlock, stop to GuardAction.Stop)) {
+            rule.runOnIdle { session.returned() }
+            rule.mainClock.advanceTimeBy(100)
+            val button = rule.onNodeWithText(label)
+            button.performTouchInput { down(center) }
+            rule.mainClock.advanceTimeBy(1200)
+            rule.runOnIdle { assertEquals(listOf(action), calls) }
+            button.performTouchInput { up() }
+            rule.runOnIdle {
+                assertEquals(listOf(action), calls)
+                calls.clear()
+            }
+        }
+    }
+
+    @Test
+    fun returnedControlsOwnSemanticsAndKeyboardEvenAfterLosingFocus() {
+        val session = showReturningPanel()
+        val staleClick = rule.onNodeWithText(stop).fetchSemanticsNode()
+            .config[SemanticsActions.OnClick].action!!
+        rule.runOnIdle { interactive = false }
+        rule.runOnIdle { session.returned() }
+        rule.runOnIdle { interactive = true }
+        rule.runOnIdle { staleClick() }
+        rule.onNodeWithText(stop).performSemanticsAction(SemanticsActions.OnClick)
+        rule.runOnIdle { session.returned() }
+        rule.onNodeWithText(unlock).performSemanticsAction(SemanticsActions.RequestFocus)
+        rule.onNodeWithText(unlock).performKeyInput { pressKey(Key.Enter) }
+        rule.runOnIdle { assertEquals(listOf(GuardAction.Stop, GuardAction.Unlock), calls) }
+    }
+
+    private fun showReturningPanel(): TouchGuardSession {
+        val session = TouchGuardSession { rule.mainClock.currentTime }
+        session.started()
+        session.permission(checkNotNull(session.current.run), true)
+        assertTrue(session.enter(session.current))
+        rule.setContent {
+            val expected = session.state.collectAsState().value
+            // Local function references can compare equal across different captured controls.
+            fun activate(action: GuardAction) {
+                if (session.current === expected) calls += action
+            }
+            GuardPanel(expected, state, interactive, ::activate, remember { FocusRequester() }) {
+                rule.mainClock.currentTime
+            }
+        }
+        return session
     }
 
     @Test
@@ -297,7 +357,7 @@ class TouchGuardUiTest {
                 Box(Modifier.size(if (landscape) 560.dp else 300.dp, if (landscape) 240.dp else 520.dp)) {
                     if (result == null) Panel()
                     else GuardStandby(checkNotNull(result), false, { starts++ }, remember { FocusRequester() },
-                        remember { FocusRequester() }, {}, null, cameraGranted = true, openPermissions = {})
+                        remember { FocusRequester() }, {}, null, permissionLabel = null)
                 }
             }
         }
@@ -328,8 +388,9 @@ class TouchGuardUiTest {
         var starts = 0
         rule.setContent {
             GuardStandby(
-                GuardResult.Revoked, false, { starts++ }, remember { FocusRequester() },
-                remember { FocusRequester() }, {}, null, granted, { settings++ },
+                GuardResult.Revoked, false, if (granted) ({ starts++ }) else ({ settings++ }),
+                remember { FocusRequester() }, remember { FocusRequester() }, {}, null,
+                if (granted) null else R.string.guard_camera_settings,
             )
         }
         rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Camera access needed")).assertExists()

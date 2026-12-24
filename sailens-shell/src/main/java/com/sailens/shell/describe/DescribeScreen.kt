@@ -30,7 +30,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sailens.shell.R
-import com.sailens.shell.camera.CameraViewWithPermission
+import com.sailens.camera.CameraPreview
+import com.sailens.shell.camera.CameraPermissionAction
+import com.sailens.shell.camera.cameraPermissionAction
 import com.sailens.shell.design.components.PrimaryActionButton
 import com.sailens.shell.design.theme.SailensDimens
 import org.koin.androidx.compose.koinViewModel
@@ -72,12 +74,14 @@ fun DescribeScreen(
         onDispose { viewModel.cancel() }
     }
 
+    val permission = cameraPermissionAction()
     DescribeContent(
         state, modifier, onOpenSettings, onNavigateBack,
         onAction = {
             if (state.isDescribing) viewModel.cancel() else viewModel.describe(failureNotice)
         },
-        preview = { CameraViewWithPermission(modifier = it, contentScale = ContentScale.Fit) },
+        permission = permission,
+        preview = { if (permission == null) CameraPreview(modifier = it, contentScale = ContentScale.Fit) },
     )
 }
 
@@ -88,6 +92,7 @@ internal fun DescribeContent(
     onOpenSettings: (() -> Unit)?,
     onNavigateBack: (() -> Unit)?,
     onAction: () -> Unit,
+    permission: CameraPermissionAction? = null,
     preview: @Composable (Modifier) -> Unit,
 ) {
     Column(
@@ -117,9 +122,9 @@ internal fun DescribeContent(
 
         PrimaryActionButton(
             text = stringResource(
-                if (state.isDescribing) R.string.btn_describe_cancel else R.string.btn_describe
+                if (state.isDescribing) R.string.btn_describe_cancel else permission?.label ?: R.string.btn_describe
             ),
-            onClick = onAction,
+            onClick = if (state.isDescribing) onAction else permission?.onClick ?: onAction,
             modifier = Modifier.fillMaxWidth(),
         )
     }
