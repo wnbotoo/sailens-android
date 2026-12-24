@@ -176,21 +176,26 @@ class GuidanceStartFeedbackTest {
         }
         startButton().performClick()
         inDialog(R.string.safety_notice_confirm).performClick()
-        fun holdAfterReturn(label: Int) {
-            compose.onNodeWithText(app.getString(R.string.guard_enter)).performClick()
+        fun holdAfterReturn(label: Int, result: SemanticsMatcher) {
+            awaitEntry().performClick()
             compose.onNodeWithText(app.getString(R.string.guard_on)).assertExists()
             compose.runOnIdle { model.onGuidanceInterrupted("Interrupted") }
             compose.runOnIdle { model.acknowledgeInterruption() }
             compose.onNodeWithText(app.getString(R.string.guard_still_on)).assertExists()
             compose.onNodeWithText(app.getString(label)).performTouchInput { down(center) }
-            // The live recognizer uses uptime, independent of the Compose test clock.
-            SystemClock.sleep(ViewConfiguration.getLongPressTimeout().toLong() + 150)
-            compose.onRoot().performTouchInput { up() }
+            try {
+                // The action must complete while the finger is still down.
+                compose.waitUntil(ViewConfiguration.getLongPressTimeout().toLong() + 3_000) {
+                    compose.onAllNodes(result).fetchSemanticsNodes().size == 1
+                }
+            } finally {
+                compose.onRoot().performTouchInput { up() }
+            }
         }
-        holdAfterReturn(R.string.guard_hold_unlock)
-        compose.onNodeWithText(app.getString(R.string.guard_enter)).assertIsDisplayed()
+        holdAfterReturn(R.string.guard_hold_unlock, guardEntry())
+        compose.onNode(guardEntry()).assertIsDisplayed()
         assertTrue(model.uiState.value.isRunning)
-        holdAfterReturn(R.string.guard_hold_stop)
+        holdAfterReturn(R.string.guard_hold_stop, hasText(app.getString(R.string.guard_stopped)))
         compose.onNodeWithText(app.getString(R.string.guard_stopped)).assertIsDisplayed()
         assertFalse(model.uiState.value.isRunning)
         assertEquals(1, startRequests)
@@ -202,6 +207,7 @@ class GuidanceStartFeedbackTest {
         startButton().performClick()
         inDialog(R.string.safety_notice_confirm).performClick()
         val stop = compose.onNodeWithText(app.getString(R.string.btn_stop_guidance))
+        awaitEntry()
         stop.performClick()
         compose.runOnIdle { settings.setSpeechEnabled(false) }
         // Wait through the real post-stop double-tap guard before attempting a new start.
@@ -251,6 +257,16 @@ class GuidanceStartFeedbackTest {
         startButton().assertIsDisplayed().performClick()
         confirm.assertIsDisplayed()
         compose.runOnIdle { assertEquals(0, startRequests) }
+    }
+
+    private fun guardEntry() = hasText(app.getString(R.string.guard_enter)) and hasClickAction()
+
+    // The notice window can outlive its composition. Wait for Live to regain focus
+    // and publish its interactive entry before injecting a touch.
+    private fun awaitEntry(): SemanticsNodeInteraction {
+        val entry = guardEntry()
+        compose.waitUntil(5_000) { compose.onAllNodes(entry).fetchSemanticsNodes().size == 1 }
+        return compose.onNode(entry).assertIsDisplayed()
     }
 
     private fun startButton() = compose.onNodeWithText(app.getString(R.string.btn_start_guidance))
