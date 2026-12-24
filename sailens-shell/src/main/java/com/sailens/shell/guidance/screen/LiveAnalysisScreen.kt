@@ -688,7 +688,15 @@ internal fun PrimaryStatusView(
         state.isRunning -> MaterialTheme.colorScheme.onPrimaryContainer
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val spokenDescription = if (compactHeight) "$label. $title" else "$label. $title. $detail"
+    val showDetail = content.showsDetail(compactHeight)
+    val holdFirst = compactHeight && showDetail && content.title == StatusTitle.SpeechUnavailable
+    val headline = if (holdFirst) detail else title
+    val supportingText = if (holdFirst) title else detail
+    val spokenDescription = when {
+        holdFirst -> "$label. $detail $title"
+        showDetail -> "$label. $title. $detail"
+        else -> "$label. $title"
+    }
 
     // 这里刻意**不挂 liveRegion**。挂上会让每条提示被念两遍：一遍走播报通道，一遍由
     // TalkBack 朗读变化的 live region，两者还不同步。自动播报统一由 ViewModel 决定走哪条通道
@@ -715,7 +723,8 @@ internal fun PrimaryStatusView(
         shape = MaterialTheme.shapes.medium,
         tonalElevation = 2.dp,
     ) {
-        val scrollState = rememberScrollState()
+        // Key only the scroll position, not the replay target or focus. Event timestamps change between frames.
+        val scrollState = key(title.takeIf { isAlert }, state.promptHold) { rememberScrollState() }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -729,15 +738,15 @@ internal fun PrimaryStatusView(
                 Spacer(modifier = Modifier.height(SailensDimens.spaceMd))
             }
             Text(
-                text = title,
+                text = headline,
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
             )
-            if (!compactHeight) {
+            if (showDetail) {
                 Spacer(modifier = Modifier.height(SailensDimens.spaceSm))
                 Text(
-                    text = detail,
+                    text = supportingText,
                     style = MaterialTheme.typography.bodyLarge,
                     textAlign = TextAlign.Center,
                 )

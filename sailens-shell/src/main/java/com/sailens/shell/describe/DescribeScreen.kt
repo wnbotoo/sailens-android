@@ -1,7 +1,9 @@
 package com.sailens.shell.describe
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -70,6 +72,24 @@ fun DescribeScreen(
         onDispose { viewModel.cancel() }
     }
 
+    DescribeContent(
+        state, modifier, onOpenSettings, onNavigateBack,
+        onAction = {
+            if (state.isDescribing) viewModel.cancel() else viewModel.describe(failureNotice)
+        },
+        preview = { CameraViewWithPermission(modifier = it, contentScale = ContentScale.Fit) },
+    )
+}
+
+@Composable
+internal fun DescribeContent(
+    state: DescribeUiState,
+    modifier: Modifier,
+    onOpenSettings: (() -> Unit)?,
+    onNavigateBack: (() -> Unit)?,
+    onAction: () -> Unit,
+    preview: @Composable (Modifier) -> Unit,
+) {
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -77,31 +97,29 @@ fun DescribeScreen(
             .padding(SailensDimens.screenPadding),
         verticalArrangement = Arrangement.spacedBy(SailensDimens.spaceLg),
     ) {
-        DescribeTopBar(onOpenSettings = onOpenSettings, onNavigateBack = onNavigateBack)
-
-        CameraViewWithPermission(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 260.dp)
-                // Not information for the person this app is for, and a needless focus stop.
-                .clearAndSetSemantics { },
-            contentScale = ContentScale.Fit,
-        )
-
-        DescribeAnswer(
-            state = state,
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-        )
+        // Measure the action first. Even a wrapped toolbar must leave room for the answer.
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val gap = (maxHeight / 20).coerceAtMost(SailensDimens.spaceLg)
+            val toolbarLimit = maxHeight / 2
+            Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                DescribeTopBar(
+                    onOpenSettings, onNavigateBack,
+                    Modifier.heightIn(max = toolbarLimit).verticalScroll(rememberScrollState()),
+                )
+                // Use at most half the remaining space without removing the camera or its permission request.
+                preview(
+                    Modifier.fillMaxWidth().heightIn(max = 260.dp * 2).fillMaxHeight(0.5f)
+                        .clearAndSetSemantics { },
+                )
+                DescribeAnswer(state, Modifier.fillMaxWidth().weight(1f))
+            }
+        }
 
         PrimaryActionButton(
             text = stringResource(
                 if (state.isDescribing) R.string.btn_describe_cancel else R.string.btn_describe
             ),
-            onClick = {
-                if (state.isDescribing) viewModel.cancel() else viewModel.describe(failureNotice)
-            },
+            onClick = onAction,
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -111,9 +129,10 @@ fun DescribeScreen(
 private fun DescribeTopBar(
     onOpenSettings: (() -> Unit)?,
     onNavigateBack: (() -> Unit)?,
+    modifier: Modifier,
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(SailensDimens.spaceXs),
     ) {
         androidx.compose.foundation.layout.Row(

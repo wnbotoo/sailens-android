@@ -201,39 +201,52 @@ private fun GuardDetails(
     // Voice has its own line, so a lost speech engine cannot replace an instruction to stop.
     val content = state.statusCardContent(separateVoice = true)
     val ground = (state.safetyState as? GuidanceSafetyState.Degraded)?.perception?.isNotEmpty() == true
-    val voice = stringResource(when {
+    val voice = when {
         !state.isSpeechEnabled -> R.string.status_speech_off
         state.isScreenReaderActive -> R.string.status_speech_screen_reader
         state.speechEngineState == SpeechEngineState.UNAVAILABLE -> R.string.guard_voice
         state.isSpeechReady -> R.string.status_speech_ready
         else -> R.string.status_speech_initializing
-    })
+    }
+    val summary = when (content.title) {
+        StatusTitle.Confirming -> stringResource(R.string.guard_checking)
+        is StatusTitle.Paused -> stringResource(R.string.guard_ground)
+        else -> statusHeadline(content.title)
+    }
+    val scroll = key(summary.takeIf { content.alert }, state.promptHold, voice == R.string.guard_voice) {
+        rememberScrollState()
+    }
     Column(
-        modifier.semantics { isTraversalGroup = false }.verticalScroll(rememberScrollState()),
+        modifier.semantics { isTraversalGroup = false }.verticalScroll(scroll),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {
+        // A wrapped guard heading can fill the viewport. Keep its focus and traversal order, but lead with the alert.
+        if (content.alert) {
+            Column(
+                Modifier.semantics(mergeDescendants = true) { traversalIndex = 3f },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(summary, color = warning, fontWeight = FontWeight.Bold)
+                if (content.detail == StatusDetail.HOLD_STOPPING) {
+                    Text(stringResource(R.string.status_hold_stopping_detail), color = warning)
+                }
+            }
+        }
         Text(
             stringResource(if (controls.returned) R.string.guard_still_on else R.string.guard_on),
             Modifier.focusRequester(headingFocus).focusProperties { canFocus = true }.focusable().semantics { heading(); traversalIndex = 0f },
             color = Color.White, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center,
         )
         Column(
-            Modifier.semantics(mergeDescendants = true) { traversalIndex = 3f },
+            Modifier.semantics(mergeDescendants = true) { traversalIndex = 4f },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            val summary = when (content.title) {
-                StatusTitle.Confirming -> stringResource(R.string.guard_checking)
-                is StatusTitle.Paused -> stringResource(R.string.guard_ground)
-                else -> statusHeadline(content.title)
-            }
-            Text(summary, color = if (content.alert) warning else Color.White, fontWeight = FontWeight.Bold)
-            if (content.detail == StatusDetail.HOLD_STOPPING) {
-                Text(stringResource(R.string.status_hold_stopping_detail), color = warning)
-            }
+            if (!content.alert) Text(summary, color = Color.White, fontWeight = FontWeight.Bold)
             if (ground && content.title is StatusTitle.Event) Text(stringResource(R.string.guard_ground), color = Color.White)
-            Text(voice, color = Color.White)
+            Text(stringResource(voice), color = Color.White)
             Text(stringResource(R.string.guard_awake), color = Color.White)
             Text(stringResource(R.string.guard_back), color = Color.White)
         }

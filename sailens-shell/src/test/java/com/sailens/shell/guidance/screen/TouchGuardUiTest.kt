@@ -48,6 +48,56 @@ class TouchGuardUiTest {
     private val stop = "Hold to stop guidance"
     private val unlock = "Hold to turn off touch guard"
 
+    @Test
+    fun compactCardKeepsHoldInstructionsWithSpeechFailure() {
+        state = state.copy(
+            isSpeechEnabled = true, speechEngineState = SpeechEngineState.UNAVAILABLE,
+            promptHold = PromptHoldView(HoldCause.TOO_DARK, true),
+        )
+        rule.setContent { PrimaryStatusView(state, {}, Modifier.size(340.dp, 220.dp), compactHeight = true) }
+        fun checkInstruction(instruction: String) {
+            rule.onNodeWithText("Voice could not start", useUnmergedTree = true).assertIsDisplayed()
+            rule.onNodeWithText(instruction, useUnmergedTree = true).assertIsDisplayed()
+            rule.onNodeWithContentDescription("$instruction Voice could not start", substring = true).assertExists()
+        }
+        checkInstruction("Prompts are paused. Stop for now.")
+        rule.runOnIdle { state = state.copy(promptHold = PromptHoldView(HoldCause.TOO_DARK, false)) }
+        checkInstruction("Prompts resume once the view is steady.")
+    }
+
+    @Test
+    fun guardScrollFollowsStopChangesNotFrames() = checkWarningScroll {
+        Box(Modifier.size(260.dp, 180.dp)) { Panel() }
+    }
+
+    @Test
+    fun cardScrollFollowsStopChangesNotFrames() = checkWarningScroll {
+        PrimaryStatusView(state, {}, Modifier.size(200.dp, 68.dp), showLabel = false)
+    }
+
+    private fun checkWarningScroll(content: @Composable () -> Unit) {
+        rule.setContent(content)
+        val scroll = rule.onNode(hasScrollAction(), useUnmergedTree = true)
+        fun position() = scroll.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        fun scrollDown() {
+            scroll.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 2000f) }
+            rule.waitForIdle()
+            assertTrue(position() > 0f)
+        }
+        scrollDown()
+        rule.runOnIdle { state = state.copy(promptHold = PromptHoldView(HoldCause.TOO_DARK, true)) }
+        assertEquals(0f, position())
+        rule.onNodeWithText("Too dark to see", useUnmergedTree = true).assertIsDisplayed()
+        scrollDown()
+        val previous = position()
+        rule.runOnIdle { state = state.copy(maskSourceAgeMs = 100L) }
+        assertEquals(previous, position())
+        rule.runOnIdle { state = state.copy(promptHold = PromptHoldView(HoldCause.STALE_FRAME, true)) }
+        assertEquals(0f, position())
+        rule.onNodeWithText("Camera image is too old", useUnmergedTree = true).assertIsDisplayed()
+        assertTrue(calls.isEmpty())
+    }
+
     @Composable
     private fun Panel(clock: () -> Long = { rule.mainClock.currentTime }) {
         val configuration = LocalViewConfiguration.current
