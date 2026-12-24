@@ -28,9 +28,11 @@
                 android:resource="@xml/trace_file_paths" />
         </provider>
 
+        <!-- One Compose host owns the session. Route relaunches to it even from another task. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:label="@string/app_name"
             android:theme="@style/Theme.Sailens">
             <intent-filter>

@@ -3,7 +3,9 @@ package com.sailens.camera
 import android.Manifest
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
@@ -27,13 +29,20 @@ public interface CameraPermissionState {
     /** True when the system says an explanation should precede the next request. */
     public val shouldShowRationale: Boolean
 
+    /** True until the system returns the result, even if it leaves the grant unchanged. */
+    public val isRequestInFlight: Boolean get() = false
+
     public fun request()
 }
 
 @OptIn(ExperimentalPermissionsApi::class)
 @Composable
 public fun rememberCameraPermissionState(): CameraPermissionState {
-    val permissionState = rememberPermissionState(permission = Permission.CAMERA)
+    val pending = rememberSaveable { mutableStateOf(false) }
+    val permissionState = rememberPermissionState(
+        permission = Permission.CAMERA,
+        onPermissionResult = { pending.value = false },
+    )
     return remember(permissionState) {
         object : CameraPermissionState {
             override val isGranted: Boolean
@@ -42,7 +51,14 @@ public fun rememberCameraPermissionState(): CameraPermissionState {
             override val shouldShowRationale: Boolean
                 get() = permissionState.status.shouldShowRationale
 
-            override fun request() = permissionState.launchPermissionRequest()
+            override val isRequestInFlight: Boolean
+                get() = pending.value
+
+            override fun request() {
+                if (isGranted || pending.value) return
+                pending.value = true
+                permissionState.launchPermissionRequest()
+            }
         }
     }
 }

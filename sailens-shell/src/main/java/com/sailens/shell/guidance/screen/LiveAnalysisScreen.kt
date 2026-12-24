@@ -2,10 +2,8 @@ package com.sailens.shell.guidance.screen
 
 import com.sailens.shell.guidance.overlay.overlayRotationDegrees
 import com.sailens.camera.CameraViewModel
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
+import com.sailens.camera.CameraPreview
+import com.sailens.camera.rememberCameraPermissionState
 import android.view.Surface
 import android.content.pm.PackageManager
 import androidx.compose.foundation.focusGroup
@@ -98,7 +96,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.sailens.shell.camera.CameraViewWithPermission
+import com.sailens.shell.camera.CameraPermissionAction
+import com.sailens.shell.camera.cameraPermissionAction
 import com.sailens.core.geometry.NormalizedRect
 import com.sailens.guidance.model.common.ObstacleCategory
 import com.sailens.guidance.model.perception.ObstacleDetection
@@ -225,16 +224,20 @@ fun LiveAnalysisScreen(
     fun granted() = context.checkSelfPermission(Permission.CAMERA) == PackageManager.PERMISSION_GRANTED
     var cameraGranted by remember { mutableStateOf(granted()) }
     var permissionEpoch by remember { mutableIntStateOf(0) }
+    // Accompanist may retain an old grant after a settings change. Refresh only the
+    // requester on a verified mismatch, keeping preview and guard lifetimes independent.
+    val access = key(permissionEpoch) { rememberCameraPermissionState() }
     var stoppedHere by remember { mutableStateOf<LiveControls?>(null) }
-    LaunchedEffect(controls.run, controls.result, resumed, windowFocused) {
+    LaunchedEffect(controls.run, controls.result, resumed, windowFocused, access) {
         // Android may end the input stream with the losing window. Don't strand non-touch input.
         if (!windowFocused || !resumed) guard.pointers(false)
         if (!resumed) return@LaunchedEffect
         do {
             cameraGranted = granted()
-            controls.run?.let {
-                viewModel.permissionChecked(it, cameraGranted)
-                if (guard.current.result == GuardResult.Revoked) permissionEpoch++
+            controls.run?.let { viewModel.permissionChecked(it, cameraGranted) }
+            if (access.isGranted != cameraGranted) {
+                permissionEpoch++
+                break
             }
             if (controls.run == null && controls.result != GuardResult.Revoked) break
             delay(1000)
@@ -291,7 +294,8 @@ fun LiveAnalysisScreen(
     }
 
     val revoked = controls.result == GuardResult.Revoked
-    val actions = LiveActions(!controls.guarded && controls.result == null, permissionEpoch, revoked) {
+    val permission = cameraPermissionAction(access, recovering = revoked)
+    val actions = LiveActions(!controls.guarded && controls.result == null, permission) {
         guard.currentLive(controls) && foreground()
     }
     val settings = { if (actions.allowed()) { viewModel.leaveLive(); onOpenSettings() } }
@@ -300,8 +304,12 @@ fun LiveAnalysisScreen(
     }
     val toggle = {
         if (actions.allowed()) {
-            if (controls.run != null) viewModel.stopRun(controls, timeout)
-            else viewModel.requestStart(controls)
+            when {
+                controls.run != null -> viewModel.stopRun(controls, timeout)
+                permission != null -> if (granted()) permissionEpoch++ else permission.onClick()
+                granted() -> viewModel.requestStart(controls)
+                else -> permissionEpoch++
+            }
         }
     }
     val liveToggle = { if (actions.enabled) toggle() }
@@ -327,21 +335,11 @@ fun LiveAnalysisScreen(
             )
         }
         if (controls.guarded) {
-            GuardPanel(controls, state, ready, ::activate, headingFocus)
+            GuardPanel(controls, state, ready, { action -> activate(action) }, headingFocus)
         } else if (controls.result != null) {
             GuardStandby(
                 checkNotNull(controls.result), state.isLoading, toggle, headingFocus,
-                startButtonFocus, settings, describe, cameraGranted,
-                openPermissions = {
-                    if (revoked && actions.allowed() && !granted()) {
-                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-                        try {
-                            context.startActivity(intent)
-                        } catch (_: ActivityNotFoundException) {
-                            Toast.makeText(context, R.string.guard_camera_settings_help, Toast.LENGTH_LONG).show()
-                        }
-                    }
-                },
+                startButtonFocus, settings, describe, permission?.label,
             )
         }
     }
@@ -349,8 +347,7 @@ fun LiveAnalysisScreen(
 
 internal class LiveActions(
     val enabled: Boolean,
-    val permissionEpoch: Int = 0,
-    val recoveringCamera: Boolean = false,
+    val permission: CameraPermissionAction? = null,
     val allowed: () -> Boolean,
 )
 internal val LocalLiveActions = compositionLocalOf { LiveActions(true) { true } }
@@ -802,13 +799,8 @@ private fun CaptureView(
             .background(Color.Black),
         contentAlignment = Alignment.Center,
     ) {
-        // Accompanist can retain its previous Granted snapshot after a system revocation.
-        // Recreate the permission requester only on a verified loss, never on guard changes.
-        key(LocalLiveActions.current.permissionEpoch) {
-            CameraViewWithPermission(
-                modifier = Modifier.fillMaxSize(), contentScale = contentScale,
-                recovering = LocalLiveActions.current.recoveringCamera,
-            )
+        if (LocalLiveActions.current.permission == null) {
+            CameraPreview(modifier = Modifier.fillMaxSize(), contentScale = contentScale)
         }
         AnalysisOverlayFrame(rotationDegrees = overlayRotationDegrees) {
             if (segMask != null) {
@@ -892,7 +884,8 @@ private fun GuidanceToggle(
     val enabled = LocalLiveActions.current.enabled
     PrimaryActionButton(
         text = stringResource(
-            if (state.isRunning) R.string.btn_stop_guidance else R.string.btn_start_guidance
+            if (state.isRunning) R.string.btn_stop_guidance
+            else LocalLiveActions.current.permission?.label ?: R.string.btn_start_guidance
         ),
         onClick = onToggleClick,
         enabled = enabled,

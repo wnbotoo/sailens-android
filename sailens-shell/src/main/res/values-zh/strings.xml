@@ -363,6 +363,7 @@
     <string name="permission_camera_title">需要相机权限</string>
     <string name="permission_camera_rationale">Sailens 通过相机识别前方道路并为你导览。画面只在本机处理，不会上传。</string>
     <string name="permission_confirm">允许</string>
+    <string name="permission_camera_allow">允许使用相机</string>
     <string name="permission_cancel">暂不</string>
     <string name="pipeline_guidance">导航辅助</string>
     <string name="pipeline_describe">场景描述</string>

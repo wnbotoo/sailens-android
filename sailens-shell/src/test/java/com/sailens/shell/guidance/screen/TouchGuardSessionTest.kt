@@ -34,14 +34,25 @@ class TouchGuardSessionTest {
         assertTrue(session.stop(second, 300))
         assertEquals(GuardResult.Stopped, controls.result)
         assertFalse(session.stop(second, 300))
-        assertFalse(session.canStart())
+        assertFalse(session.canStart { true })
         now = 300
-        assertTrue(session.canStart())
+        assertTrue(session.canStart { true })
         session.started()
         val next = enter()
         assertFalse(session.stop(second, 300))
         assertFalse(session.permission(run, false))
         assertSame(next, controls)
+    }
+
+    @Test
+    fun startingAlwaysNeedsCurrentPermissionIncludingAfterAStop() {
+        assertFalse(session.canStart { false })
+        assertTrue(session.canStart { true })
+        session.started()
+        assertTrue(session.stop(enter(), 300))
+        now = 301
+        assertFalse(session.canStart { false })
+        assertTrue(session.canStart { true })
     }
 
     @Test
@@ -103,15 +114,15 @@ class TouchGuardSessionTest {
         session.stop(protected, 300)
         now = 2000
         assertTrue(session.pointers(true))
-        assertFalse(session.canStart())
+        assertFalse(session.canStart { true })
         assertTrue(session.pointers(false))
         now = 2299
         assertTrue(session.pointers(true))
         now = 2500
         assertTrue(session.pointers(false))
-        assertFalse(session.canStart())
+        assertFalse(session.canStart { true })
         now = 2800
-        assertTrue(session.canStart())
+        assertTrue(session.canStart { true })
         assertFalse(session.pointers(true))
     }
 
