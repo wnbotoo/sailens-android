@@ -5,7 +5,9 @@ import com.sailens.camera.CameraViewModel
 import com.sailens.camera.CameraPreview
 import com.sailens.camera.rememberCameraPermissionState
 import android.view.Surface
+import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 import android.content.pm.PackageManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.focusGroup
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -95,6 +97,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sailens.shell.camera.CameraPermissionAction
 import com.sailens.shell.camera.cameraPermissionAction
@@ -155,10 +158,7 @@ fun LiveAnalysisScreen(
     // 相机是绑在 Activity 生命周期上的（CameraX bindToLifecycle）：屏幕一灭，Activity 走
     // onStop，相机解绑，整条分析链路**静默停止**。盲人用户不会察觉——他会继续举着一个
     // 已经瞎掉的手机往前走。这是防住这个失效的第一道，也是最重要的一道。
-    DisposableEffect(view, state.isRunning) {
-        view.keepScreenOn = state.isRunning
-        onDispose { view.keepScreenOn = false }
-    }
+    GuidanceScreenAwake(state.isRunning)
 
     // 第二道：常亮挡不住电源键、来电和系统回收。真断了就必须让用户可感知。
     //
@@ -341,6 +341,21 @@ fun LiveAnalysisScreen(
                 checkNotNull(controls.result), state.isLoading, toggle, headingFocus,
                 startButtonFocus, settings, describe, permission?.label,
             )
+        }
+    }
+}
+
+@Composable
+internal fun GuidanceScreenAwake(running: Boolean) {
+    if (!running) return
+    val window = LocalActivity.current?.window ?: return
+    LifecycleStartEffect(window) {
+        // A View's keepScreenOn request can stick in the window flags across a resume.
+        // Set and clear the window flag directly, leaving any existing host request alone.
+        val addedByGuidance = window.attributes.flags and FLAG_KEEP_SCREEN_ON == 0
+        if (addedByGuidance) window.addFlags(FLAG_KEEP_SCREEN_ON)
+        onStopOrDispose {
+            if (addedByGuidance) window.clearFlags(FLAG_KEEP_SCREEN_ON)
         }
     }
 }
