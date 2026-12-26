@@ -2,6 +2,7 @@ package com.sailens.shell.sim
 
 import com.sailens.guidance.geometry.HeightSource
 import com.sailens.guidance.geometry.PhoneGeometrySettings
+import com.sailens.core.frame.ImageFrame
 import com.sailens.guidance.sim.SimulatedWorldAnalysis
 import com.sailens.guidance.world.LocalWorldReader
 
@@ -38,6 +39,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 
 /** One warning or error the session's shell side logged. */
@@ -94,9 +96,14 @@ internal object SessionSimulator {
         queuedRiskExpiryMs: Long? = null,
         beforeFrame: ((Int, ViewModelMirror, SimHaptics) -> Unit)? = null,
         onGuardStop: ((ViewModelMirror, SimHaptics) -> Unit)? = null,
+        gapCheck: com.sailens.guidance.sim.SimulatedGapCheck? = null,
         observeWorld: ((Long, LocalWorldReader) -> Unit)? = null,
     ): SessionRun {
         val frames = script.scenario.frames
+        if (gapCheck?.rigidCamera == true) {
+            require(observeWorld != null && script.scenario.alignClockToFrames)
+            require(frames.all { it.pose == frames.first().pose && it.delivery == FrameDelivery.Delivered })
+        }
         val director = Director(
             predict = script.predict ?: { index -> !frames[index].semFails && !frames[index].detFails },
             reverseCompletion = reverseCompletion,
@@ -110,6 +117,7 @@ internal object SessionSimulator {
             detectionInit = gates[ScriptAction.DET]?.gate,
             depth = depth,
             withLocalWorld = observeWorld != null,
+            gapCheck = gapCheck,
             phoneGeometry = {
                 if (observeWorld == null) PhoneGeometrySettings.DEFAULT else
                     PhoneGeometrySettings(script.scenario.frames.first().pose.heightM, HeightSource.PRESET)
@@ -219,7 +227,17 @@ internal object SessionSimulator {
             frames = director::frames,
             depthFrames = { minIntervalMs -> pipeline.depthFrames?.invoke(minIntervalMs) ?: emptyFlow() },
             analysis = { frameFlow, releaseFrame, semanticMaskSnapshot, depthFrames, localWorldRun ->
-                pipeline.start(frameFlow, releaseFrame, semanticMaskSnapshot, depthFrames, localWorldRun)
+                val release: (ImageFrame) -> Unit = if (gapCheck == null) releaseFrame else { frame ->
+                    releaseFrame(frame)
+                    gapCheck.returned(frame)
+                }
+                if (gapCheck == null) {
+                    pipeline.start(frameFlow, release, semanticMaskSnapshot, depthFrames, localWorldRun)
+                } else {
+                    pipeline.start(frameFlow.onEach(gapCheck::borrowed), release, semanticMaskSnapshot,
+                        depthFrames?.let { source -> { interval -> source(interval).onEach(gapCheck::borrowed) } },
+                        localWorldRun)
+                }
             },
             resetProcessors = {
                 director.log += "reset"
@@ -244,7 +262,11 @@ internal object SessionSimulator {
             context = context,
             observer = observer,
             seams = RealSeams,
-            openWorld = pipeline.world?.let { it::openOwner },
+            openWorld = pipeline.world?.let { source ->
+                { source.openOwner().also { gapCheck?.open(it) } }
+            },
+            gapCheck = gapCheck,
+            observationNanos = { (origin + now()) * 1_000_000L },
             eventsForDelivery = queuedRiskExpiryMs?.let { expiry ->
                 { result, events ->
                     if (result.sequenceNumber == 3L) events.map { event ->
@@ -282,6 +304,7 @@ internal object SessionSimulator {
         try {
             director.runUntil(script.endAtMs)
         } finally {
+            gapCheck?.close()
             mirror.viewModelScope.cancel()
             mirror.releaseScope.cancel()
         }

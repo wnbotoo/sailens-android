@@ -140,6 +140,7 @@ class SimulatedPipeline(
     depthEvidence: DepthEvidenceRecorder = DepthEvidenceRecorder.None,
     withLocalWorld: Boolean = false,
     preprocessCache: InputPreprocessCache? = null,
+    private val gapCheck: SimulatedGapCheck? = null,
 ) {
     private val semantics = CityscapesNavigationSemantics
 
@@ -206,6 +207,7 @@ class SimulatedPipeline(
                 return Result.failure(SimulatedModelFailure("segmentation", frame.sequenceNumber))
             }
             val ids = checkNotNull(classMaps[index]) { "frame ${frame.sequenceNumber} was not rendered" }
+            gapCheck?.segmented(frame, world?.semanticMapping(frame) != null)
             return Result.success(SegmentationOutput(
                 SegmentationMask(scenario.camera.mapWidth, scenario.camera.mapHeight, ids.copyOf()), 0, 0, 0,
                 imageMapping = world?.semanticMapping(frame),
@@ -233,6 +235,7 @@ class SimulatedPipeline(
                 failedFrames += frame.sequenceNumber
                 throw SimulatedModelFailure("detection", frame.sequenceNumber)
             }
+            gapCheck?.detected(frame, world?.detectionMapping(frame) != null)
             return ObstacleModelOutput(
                 checkNotNull(detections[index]) { "frame ${frame.sequenceNumber} was not rendered" },
                 imageMapping = world?.detectionMapping(frame),
@@ -512,6 +515,8 @@ class SimulatedPipeline(
         depthLane = depthLane,
         depthSwitch = DepthGeometrySwitch(initial = depth != null),
         localWorldBuilder = world?.let { LocalWorldModelBuilder(semantics) },
+        elapsedRealtimeNanos = { clock() * 1_000_000L },
+        uptimeMillis = clock,
     )
 
     /** Stops a session (resets every processor and the cooldown) and releases the models. */
@@ -557,7 +562,11 @@ class SimulatedPipeline(
             yuvData = Yuv420FrameData(YuvPlaneData(y, w, 1), chroma, chroma),
             receivedElapsedRealtimeNanos = record.receivedElapsedRealtimeNanos,
             sourceGeometry = FrameSourceGeometry(checkNotNull(record.sensorToBufferTransform), 0, 0, w, h),
-        ).also { world?.deliver(it) }
+            capturedElapsedRealtimeNanos = record.sensorTimestampNanos.takeIf { gapCheck?.rigidCamera == true },
+        ).also {
+            world?.deliver(it)
+            gapCheck?.exposure(it, index, content == index, profiles.activeConfig.minObstacleConfidence)
+        }
     }
 
     private object SilentLog : LogService {

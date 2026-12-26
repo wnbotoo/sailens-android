@@ -127,6 +127,8 @@ internal class ViewModelMirror(
     private val openWorld: (() -> LocalWorldOwner)? = null,
     private val eventsForDelivery: ((SceneResult, List<SceneEvent>) -> List<SceneEvent>)? = null,
     private val elapsedRealtimeNanos: () -> Long = { clock() * 1_000_000L },
+    private val gapCheck: com.sailens.guidance.sim.SimulatedGapCheck? = null,
+    private val observationNanos: () -> Long = { error("missing observation clock") },
 ) {
     // SceneAnalysisViewModel.kt:119-128 (the diagnostics store's fields keep their defaults: diagnostics off)
     val uiState = MutableStateFlow(
@@ -502,11 +504,13 @@ internal class ViewModelMirror(
                 val baseline = if (stale) FrameFreshness.STALE_QUALIFICATION.baseline else result.qualification.baseline
                 if (!stale) frameCount++
                 world.observeResult(result, baseline) {
+                    if (world != null) gapCheck?.cleared(world, result, observationNanos())
                     alerts.onResult(
                         baseline, result.sequenceNumber, result.frameReceivedAtMs,
                         capturedAtMs = result.capturedElapsedRealtimeNanos?.div(1_000_000),
                     )
                 }
+                if (world != null) gapCheck?.published(world, result, observationNanos())
                 val holdOrdinary = alerts.holdsOrdinaryPrompts
                 latestSceneResult = currentResult
                 val events = currentResult?.events.orEmpty()
