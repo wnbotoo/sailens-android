@@ -42,7 +42,7 @@ class RecordedGapTest {
             val semantics = DefaultNavigationSemanticsProvider().semanticSegmentationSemantics()
             check(block.taxonomyId == null || block.taxonomyId == semantics.taxonomyId.value)
             val report = Files.newBufferedWriter(File(output, directory.name + ".tsv").toPath(), CREATE_NEW).use { log ->
-                log.appendLine("seq\tcapture\tdecideMs\ttracks\tqualified\tevents")
+                log.appendLine("seq\tcapture\tdecideMs\ttracks\tqualified\tevents\tsources")
                 RegressionReplay(perception, analysis, semantics).replay(
                     frames = session.regressionFrames,
                     revokes = session.revokes,
@@ -53,8 +53,14 @@ class RecordedGapTest {
                     qualificationRecorded = block.qualificationRecorded,
                     onFrame = { record, result ->
                         val q = GuidanceQualifier.baseline(checkNotNull(result.snapshot), analysis)
+                        // Match a surviving track to its actual last measurement, including after an empty run.
+                        val sources = result.obstacles.joinToString("|") { track ->
+                            val m = track.measurement
+                            listOf(track.id, m?.frameSequence, m?.frameTimestampNanos, track.stableFrames)
+                                .joinToString(",")
+                        }
                         log.appendLine(listOf(record.seq, record.sensorTimestampNanos, result.decidedAt,
-                            result.obstacles.size, q == BaselineQualification.Qualified, result.events.size).joinToString("\t"))
+                            result.obstacles.size, q == BaselineQualification.Qualified, result.events.size, sources).joinToString("\t"))
                     },
                 )
             }
