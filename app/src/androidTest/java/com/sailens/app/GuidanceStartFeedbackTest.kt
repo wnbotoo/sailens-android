@@ -5,6 +5,8 @@ import android.content.ContextWrapper
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.ViewConfiguration
+import android.view.WindowManager.LayoutParams
+import androidx.activity.ComponentActivity
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.ui.semantics.SemanticsActions
@@ -20,7 +22,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -28,6 +30,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.test.espresso.Espresso
 import androidx.test.espresso.action.ViewActions.pressKey
 import androidx.test.espresso.matcher.RootMatchers.isDialog as isDialogRoot
@@ -52,13 +55,14 @@ import com.sailens.shell.guidance.screen.LiveAnalysisScreen
 import com.sailens.shell.guidance.screen.SceneAnalysisViewModel
 import com.sailens.shell.guidance.settings.GuidanceSettingsStore
 import com.sailens.shell.safetynotice.SafetyNoticeStore
-import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -71,7 +75,7 @@ import org.koin.dsl.module
 @RunWith(AndroidJUnit4::class)
 class GuidanceStartFeedbackTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
     private val koin = GlobalContext.get()
@@ -80,6 +84,7 @@ class GuidanceStartFeedbackTest {
     private var confirmedVersion: Int? = null
     private var captureConflict: String? = null
     private var startRequests = 0
+    private val frameSourceFailure = CompletableDeferred<Unit>()
 
     private val inputs = module {
         single {
@@ -100,7 +105,7 @@ class GuidanceStartFeedbackTest {
                 override val frames: Flow<ImageFrame>
                     get() {
                         startRequests++
-                        return flow { awaitCancellation() }
+                        return flow { frameSourceFailure.await() }
                     }
             }
         }
@@ -164,6 +169,54 @@ class GuidanceStartFeedbackTest {
     }
 
     @Test
+    fun screenStaysAwakeOnlyWhileVisibleAndRunningAcrossRepeatedReturns() {
+        show(speechEnabled = true)
+        val host = compose.activity
+        val scenario = compose.activityRule.scenario
+        startButton().performClick()
+        inDialog(R.string.safety_notice_confirm).performClick()
+        awaitEntry()
+        repeat(2) {
+            scenario.moveToState(Lifecycle.State.STARTED)
+            scenario.onActivity { assertTrue(it.window.attributes.keepsScreenOn()) }
+            scenario.moveToState(Lifecycle.State.CREATED)
+            scenario.onActivity { assertFalse(it.window.attributes.keepsScreenOn()) }
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            awaitEntry()
+            assertSame(host, compose.activity)
+            assertScreenAwake(true)
+        }
+        compose.onNodeWithText(app.getString(R.string.btn_stop_guidance)).performClick()
+        startButton().assertIsDisplayed()
+        assertScreenAwake(false)
+        assertEquals(1, startRequests)
+    }
+
+    @Test
+    fun analysisFailureReleasesTheScreen() {
+        show(speechEnabled = true)
+        startButton().performClick()
+        inDialog(R.string.safety_notice_confirm).performClick()
+        awaitEntry()
+        assertScreenAwake(true)
+        frameSourceFailure.completeExceptionally(IllegalStateException("Frame source failed"))
+        val start = hasText(app.getString(R.string.btn_start_guidance))
+        compose.waitUntil(5_000) { compose.onAllNodes(start).fetchSemanticsNodes().isNotEmpty() }
+        assertScreenAwake(false)
+    }
+
+    private fun LayoutParams.keepsScreenOn() = flags and LayoutParams.FLAG_KEEP_SCREEN_ON != 0
+
+    private fun assertScreenAwake(expected: Boolean) {
+        val window = compose.activity.window
+        compose.runOnIdle {
+            assertEquals(expected, window.attributes.keepsScreenOn())
+            // After a resume the decor can still carry a merged flag absent from Window.attributes.
+            assertEquals(expected, (window.decorView.layoutParams as LayoutParams).keepsScreenOn())
+        }
+    }
+
+    @Test
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     fun liveHoldsAfterInterruptionUnlockThenStopTheSameRun() {
         koin.loadModules(listOf(inputs), allowOverride = true)
@@ -195,9 +248,11 @@ class GuidanceStartFeedbackTest {
         holdAfterReturn(R.string.guard_hold_unlock, guardEntry())
         compose.onNode(guardEntry()).assertIsDisplayed()
         assertTrue(model.uiState.value.isRunning)
+        assertScreenAwake(true)
         holdAfterReturn(R.string.guard_hold_stop, hasText(app.getString(R.string.guard_stopped)))
         compose.onNodeWithText(app.getString(R.string.guard_stopped)).assertIsDisplayed()
         assertFalse(model.uiState.value.isRunning)
+        assertScreenAwake(false)
         assertEquals(1, startRequests)
     }
 
